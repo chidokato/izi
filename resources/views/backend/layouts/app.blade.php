@@ -169,6 +169,7 @@
                             }
 
                             if ($isAdmin) {
+                                $menuItems[] = ['label' => 'Xuất đánh giá', 'icon' => 'ri-file-excel-2-line', 'route' => 'backend.evaluation-export.index', 'active' => 'backend.evaluation-export.*'];
                                 $menuItems[] = ['label' => 'Tiêu chí đánh giá', 'icon' => 'ri-list-check', 'route' => 'backend.evaluation-criteria.index', 'active' => 'backend.evaluation-criteria.*'];
                                 $menuItems[] = ['label' => 'Cấu hình xếp loại', 'icon' => 'ri-medal-line', 'route' => 'backend.evaluation-grades.index', 'active' => 'backend.evaluation-grades.*'];
                             }

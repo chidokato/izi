@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', [AdminController::class, 'login'])->name('login');
 Route::redirect('/login', '/');
+// Tạm ẩn đăng nhập tập trung SSO
+// Route::get('/sso/callback', [\App\Http\Controllers\SsoClientController::class, 'callback'])->name('sso.callback');
 Route::get('/run-sync-employees', function () {
     $employees = \App\Models\Employee::doesntHave('user')->get();
     $count = 0;
@@ -260,6 +262,11 @@ Route::prefix('admin/evaluation-approvals')->name('backend.evaluation-approvals.
     Route::get('/', [\App\Http\Controllers\Backend\EvaluationApprovalController::class, 'index'])->name('index');
     Route::get('/{id}/edit', [\App\Http\Controllers\Backend\EvaluationApprovalController::class, 'edit'])->whereNumber('id')->name('edit');
     Route::put('/{id}', [\App\Http\Controllers\Backend\EvaluationApprovalController::class, 'update'])->whereNumber('id')->name('update');
+});
+
+Route::prefix('admin/evaluation-export')->name('backend.evaluation-export.')->middleware(['auth', \App\Http\Middleware\EnsureAdmin::class])->group(function () {
+    Route::get('/', [\App\Http\Controllers\Backend\EvaluationExportController::class, 'index'])->name('index');
+    Route::get('/export', [\App\Http\Controllers\Backend\EvaluationExportController::class, 'export'])->name('export');
 });
 
 Route::get('auth/google', [\App\Http\Controllers\GoogleController::class, 'redirectToGoogle'])->name('google.redirect');
