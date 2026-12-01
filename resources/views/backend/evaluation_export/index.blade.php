@@ -57,7 +57,7 @@
 </div>
 
 <div class="card">
-    <div class="card-body" id="evaluation-export-table-container">
+    <div class="card-body p-2" id="evaluation-export-table-container">
         @include('backend.evaluation_export._table')
     </div>
 </div>
