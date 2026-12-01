@@ -3,6 +3,20 @@
 @section('page_title', 'Bảng xuất đánh giá năng lực')
 @section('content')
 
+@push('styles')
+<style>
+    .note-popover {
+        max-width: 340px;
+    }
+    .note-popover .popover-body {
+        white-space: pre-wrap;
+        max-height: 220px;
+        overflow-y: auto;
+        font-size: 12.5px;
+    }
+</style>
+@endpush
+
 <div class="card">
     <div class="card-body">
         <form id="evaluation-export-filter-form" method="get" action="{{ route('backend.evaluation-export.index') }}" class="row g-2 align-items-end">
@@ -107,6 +121,7 @@ document.addEventListener('DOMContentLoaded', function () {
             return response.json();
         })
         .then(function (data) {
+            closeActivePopover();
             if (typeof data.table_html === 'string') {
                 tableContainer.innerHTML = data.table_html;
             }
@@ -147,23 +162,44 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
 
+    let activePopover = null;
+
+    function closeActivePopover() {
+        if (activePopover) {
+            activePopover.dispose();
+            activePopover = null;
+        }
+    }
+
     tableContainer.addEventListener('click', function (e) {
         const noteCell = e.target.closest('.btn-view-note');
         if (!noteCell) return;
 
-        const title = noteCell.dataset.noteTitle || 'Nội dung nhận xét';
-        const content = noteCell.dataset.noteContent || '';
-        const escaped = content
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;');
+        e.stopPropagation();
 
-        Swal.fire({
-            title: title,
-            html: '<div style="text-align: left; white-space: pre-wrap; max-height: 60vh; overflow-y: auto; font-size: 14px;">' + escaped + '</div>',
-            confirmButtonText: 'Đóng',
-            width: 560
+        const existing = bootstrap.Popover.getInstance(noteCell);
+        if (existing) {
+            closeActivePopover();
+            return;
+        }
+
+        closeActivePopover();
+
+        activePopover = new bootstrap.Popover(noteCell, {
+            title: noteCell.dataset.noteTitle || 'Nội dung nhận xét',
+            content: noteCell.dataset.noteContent || '',
+            placement: 'top',
+            trigger: 'manual',
+            container: 'body',
+            customClass: 'note-popover'
         });
+        activePopover.show();
+    });
+
+    document.addEventListener('click', function (e) {
+        if (!e.target.closest('.note-popover') && !e.target.closest('.btn-view-note')) {
+            closeActivePopover();
+        }
     });
 });
 </script>

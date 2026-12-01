@@ -16,7 +16,7 @@
                 'E' => 'background-color: #ef4444;',
             ];
             $style = $colors[strtoupper($matched->name)] ?? 'background-color: #64748b;';
-            return '<span class="badge px-2 py-1 fs-12 text-white" style="' . $style . '">Hạng ' . $matched->name . '</span> <span class="text-muted fs-12 ms-1">(' . (float)$score . 'đ)</span>';
+            return '<span class="badge px-2 py-1 fs-12 text-white" style="' . $style . '">' . $matched->name . '</span> <span class="text-muted fs-12 ms-1">(' . (float)$score . 'đ)</span>';
         }
     }
 @endphp

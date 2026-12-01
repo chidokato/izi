@@ -16,7 +16,7 @@
     }
 </style>
 
-<div class="table-responsive" style="max-height: 74vh;">
+<div class="table-responsive">
     <table class="table table-bordered table-nowrap align-middle table-sm table-export-compact mb-0">
         <thead class="table-light" style="position: sticky; top: 0; z-index: 10;">
             <tr>
