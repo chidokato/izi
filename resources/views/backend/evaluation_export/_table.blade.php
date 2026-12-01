@@ -16,7 +16,9 @@
                 <th class="text-center align-middle" style="position: sticky; left: 48px; background-color: #f3f6f9; z-index: 20; min-width: 120px;">MNV</th>
                 <th class="text-center align-middle" style="position: sticky; left: 168px; background-color: #f3f6f9; z-index: 20; min-width: 170px;">Phòng Ban</th>
                 @foreach($parentCriteria as $criterion)
-                    <th class="text-center align-middle" style="min-width: 130px;">{{ $criterion->name }}</th>
+                    <th class="text-center align-middle" style="width: 95px; min-width: 95px; max-width: 95px;" title="{{ $criterion->name }}">
+                        <div class="text-truncate mx-auto" style="max-width: 85px;">{{ $criterion->name }}</div>
+                    </th>
                 @endforeach
                 <th class="text-center align-middle" style="min-width: 90px;">Tổng điểm</th>
                 <th class="text-center align-middle" style="min-width: 95px;">Xếp loại QL</th>
@@ -42,8 +44,20 @@
                     <td class="text-end fw-semibold">{{ $formatScore($row['total_score']) }}</td>
                     <td class="text-center fw-semibold">{{ $row['manager_grade_name'] }}</td>
                     <td class="text-center fw-semibold">{{ $row['hr_grade_name'] }}</td>
-                    <td class="text-wrap" style="max-width: 240px;">{{ $row['manager_note'] }}</td>
-                    <td class="text-wrap" style="max-width: 240px;">{{ $row['hr_note'] }}</td>
+                    <td class="text-truncate {{ filled($row['manager_note']) ? 'btn-view-note text-primary' : '' }}"
+                        style="max-width: 220px; {{ filled($row['manager_note']) ? 'cursor: pointer;' : '' }}"
+                        @if(filled($row['manager_note']))
+                            data-note-title="Nhận xét của Quản lý - {{ $row['employee_name'] ?: $row['employee_code'] }}"
+                            data-note-content="{{ $row['manager_note'] }}"
+                            title="Nhấp để xem đầy đủ"
+                        @endif>{{ $row['manager_note'] }}</td>
+                    <td class="text-truncate {{ filled($row['hr_note']) ? 'btn-view-note text-primary' : '' }}"
+                        style="max-width: 220px; {{ filled($row['hr_note']) ? 'cursor: pointer;' : '' }}"
+                        @if(filled($row['hr_note']))
+                            data-note-title="Nhận xét của HR - {{ $row['employee_name'] ?: $row['employee_code'] }}"
+                            data-note-content="{{ $row['hr_note'] }}"
+                            title="Nhấp để xem đầy đủ"
+                        @endif>{{ $row['hr_note'] }}</td>
                     <td class="text-center">{{ $row['month'] }}</td>
                     <td class="text-center">{{ $row['year'] }}</td>
                 </tr>

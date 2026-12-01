@@ -146,6 +146,25 @@ document.addEventListener('DOMContentLoaded', function () {
             fetchResults(buildUrlFromForm());
         });
     });
+
+    tableContainer.addEventListener('click', function (e) {
+        const noteCell = e.target.closest('.btn-view-note');
+        if (!noteCell) return;
+
+        const title = noteCell.dataset.noteTitle || 'Nội dung nhận xét';
+        const content = noteCell.dataset.noteContent || '';
+        const escaped = content
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+
+        Swal.fire({
+            title: title,
+            html: '<div style="text-align: left; white-space: pre-wrap; max-height: 60vh; overflow-y: auto; font-size: 14px;">' + escaped + '</div>',
+            confirmButtonText: 'Đóng',
+            width: 560
+        });
+    });
 });
 </script>
 @endpush
