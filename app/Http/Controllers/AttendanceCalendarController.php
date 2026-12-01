@@ -382,7 +382,15 @@ class AttendanceCalendarController extends Controller
         $lateEarlyCount = $lateCount + $earlyCount;
         $lateEarlyMinutes = $lateMinutes + $earlyMinutes;
 
-        return view('backend.attendance.calendar', compact('employees', 'departments', 'departmentId', 'employee', 'currentUserEmployee', 'month', 'periodStart', 'periodEnd', 'days', 'totals', 'labels', 'latest', 'totalCongThucTe', 'totalCongTinhLuong', 'totalCongChuan', 'lateCount', 'earlyCount', 'lateMinutes', 'earlyMinutes', 'lateEarlyCount', 'lateEarlyMinutes'));
+        $monthlyEvaluation = $employee
+            ? \App\Models\Evaluation::with('grade')
+                ->where('employee_id', $employee->id)
+                ->where('month', (int) $month->month)
+                ->where('year', (int) $month->year)
+                ->first()
+            : null;
+
+        return view('backend.attendance.calendar', compact('employees', 'departments', 'departmentId', 'employee', 'currentUserEmployee', 'month', 'periodStart', 'periodEnd', 'days', 'totals', 'labels', 'latest', 'totalCongThucTe', 'totalCongTinhLuong', 'totalCongChuan', 'lateCount', 'earlyCount', 'lateMinutes', 'earlyMinutes', 'lateEarlyCount', 'lateEarlyMinutes', 'monthlyEvaluation'));
     }
 
     public function swapPunch(Request $request)

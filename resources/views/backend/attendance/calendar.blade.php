@@ -208,6 +208,42 @@
                 <div class="text-white-50" style="font-size: 11px; font-weight: 500;">Đi trễ / Về sớm</div>
             </div>
         </div>
+        @php
+            $evalScoreText = 'Chưa có';
+            $evalSubLabel = 'Điểm đánh giá T' . $month->month;
+            $evalTitle = 'Chưa có phiếu đánh giá tháng ' . $month->format('m/Y');
+
+            if (!empty($monthlyEvaluation)) {
+                if ($monthlyEvaluation->status === 'hr_approved') {
+                    $rawScore = (float) ($monthlyEvaluation->final_score ?? 0);
+                    $statusNote = 'HR đã chốt';
+                } elseif ($monthlyEvaluation->status === 'manager_reviewed') {
+                    $rawScore = (float) ($monthlyEvaluation->manager_total_score ?? 0);
+                    $statusNote = 'Quản lý đã duyệt';
+                } elseif ($monthlyEvaluation->status === 'submitted') {
+                    $rawScore = (float) ($monthlyEvaluation->self_total_score ?? 0);
+                    $statusNote = 'Chờ duyệt';
+                } else {
+                    $rawScore = (float) ($monthlyEvaluation->self_total_score ?? 0);
+                    $statusNote = 'Bản nháp';
+                }
+
+                $formattedEvalScore = rtrim(rtrim(number_format($rawScore, 2, '.', ''), '0'), '.');
+                $evalGrade = $monthlyEvaluation->status === 'hr_approved'
+                    ? ($monthlyEvaluation->grade?->name ?? \App\Models\EvaluationGrade::getGradeForScore($rawScore)?->name)
+                    : \App\Models\EvaluationGrade::getGradeForScore($rawScore)?->name;
+
+                $evalScoreText = $formattedEvalScore . 'đ' . ($evalGrade ? ' (' . $evalGrade . ')' : '');
+                $evalSubLabel = 'Đánh giá T' . $month->month . ' · ' . $statusNote;
+                $evalTitle = 'Điểm đánh giá tháng ' . $month->format('m/Y') . ': ' . $evalScoreText . ' (' . $statusNote . ')';
+            }
+        @endphp
+        <div class="card shadow-sm border-0 bg-info text-white mb-0" style="min-width: 145px;" title="{{ $evalTitle }}">
+            <div class="card-body p-2 px-3 text-center">
+                <h4 class="mb-0 fw-bold text-white">{{ $evalScoreText }}</h4>
+                <div class="text-white-50" style="font-size: 11px; font-weight: 500;">{{ $evalSubLabel }}</div>
+            </div>
+        </div>
     </div>
     <div>
         <button type="button" class="btn btn-outline-primary d-inline-flex align-items-center gap-2 px-3 py-2 shadow-sm rounded-3" data-bs-toggle="modal" data-bs-target="#attendanceRulesModal">
