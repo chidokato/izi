@@ -574,6 +574,11 @@
                                     <i class="ri-shield-check-fill me-1"></i> {{ $evaluation->status == 'hr_approved' ? 'Cập nhật điểm' : 'Chốt điểm' }}
                                 </button>
                             </div>
+                            <div class="d-grid mt-2">
+                                <a href="{{ route('backend.evaluation-approvals.index', session('evaluation_approvals.filters', [])) }}" class="btn btn-light btn-sm py-1.5 fs-12 border">
+                                    <i class="ri-arrow-left-line me-1"></i> Quay lại danh sách
+                                </a>
+                            </div>
                             @else
                             <div class="d-grid">
                                 <a href="{{ route('backend.evaluation-approvals.index', session('evaluation_approvals.filters', [])) }}" class="btn btn-light btn-sm py-1.5 fs-12">
