@@ -279,8 +279,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (departmentSelect && window.jQuery && jQuery.fn.select2) {
         jQuery(departmentSelect).select2({
-            width: '100%',
-            placeholder: 'Tất cả phòng ban'
+            width: '100%'
         }).on('change', function () {
             fetchResults(buildUrlFromForm());
         });
