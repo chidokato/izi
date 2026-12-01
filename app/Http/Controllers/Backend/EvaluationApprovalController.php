@@ -316,6 +316,22 @@ class EvaluationApprovalController extends Controller
             $departments = \App\Models\Department::whereIn('id', $managerDeptIds)->orderBy('name')->get();
         }
 
+        if ($request->ajax()) {
+            $tabsHtml = view('backend.evaluation_approvals._tabs', compact(
+                'counts', 'currentStatus', 'selectedMonth', 'selectedYear', 'targetMonth', 'targetYear'
+            ))->render();
+
+            $tableHtml = view('backend.evaluation_approvals._table', compact(
+                'evaluations', 'grades', 'currentStatus', 'notEvaluatedEmployees', 'targetMonth', 'targetYear'
+            ))->render();
+
+            return response()->json([
+                'tabs_html' => $tabsHtml,
+                'table_html' => $tableHtml,
+                'current_status' => $currentStatus,
+            ]);
+        }
+
         return view('backend.evaluation_approvals.index', compact(
             'evaluations', 'grades', 'counts', 'currentStatus', 'departments', 'selectedMonth', 'selectedYear', 'notEvaluatedEmployees', 'targetMonth', 'targetYear'
         ));
