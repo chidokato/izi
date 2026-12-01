@@ -262,6 +262,8 @@ Route::prefix('admin/evaluation-approvals')->name('backend.evaluation-approvals.
     Route::get('/', [\App\Http\Controllers\Backend\EvaluationApprovalController::class, 'index'])->name('index');
     Route::get('/{id}/edit', [\App\Http\Controllers\Backend\EvaluationApprovalController::class, 'edit'])->whereNumber('id')->name('edit');
     Route::put('/{id}', [\App\Http\Controllers\Backend\EvaluationApprovalController::class, 'update'])->whereNumber('id')->name('update');
+    Route::post('/{id}/quick-approve', [\App\Http\Controllers\Backend\EvaluationApprovalController::class, 'quickApprove'])->whereNumber('id')->name('quick-approve');
+    Route::post('/bulk-approve', [\App\Http\Controllers\Backend\EvaluationApprovalController::class, 'bulkApprove'])->name('bulk-approve');
 });
 
 Route::prefix('admin/evaluation-export')->name('backend.evaluation-export.')->middleware(['auth', \App\Http\Middleware\EnsureAdmin::class])->group(function () {

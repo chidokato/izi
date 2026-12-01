@@ -112,17 +112,23 @@
         </div>
     @endif
 @else
+    @php
+        $hasApprovable = $evaluations->contains(fn ($e) => !empty($e->can_quick_approve));
+    @endphp
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
             <thead style="background: #f8fafc; border-bottom: 2px solid #e2e8f0;">
                 <tr>
-                    <th class="ps-4 text-uppercase fs-12 text-muted fw-bold" style="min-width: 260px;">Nhân viên</th>
-                    <th class="text-uppercase fs-12 text-muted fw-bold" style="width: 150px;">Kỳ đánh giá</th>
-                    <th class="text-uppercase fs-12 text-muted fw-bold" style="width: 180px;">Trạng thái</th>
-                    <th class="text-center text-uppercase fs-12 text-muted fw-bold" style="width: 170px;">Tự chấm</th>
-                    <th class="text-center text-uppercase fs-12 text-muted fw-bold" style="width: 170px;">Quản lý chấm</th>
-                    <th class="text-center text-uppercase fs-12 text-muted fw-bold" style="width: 170px;">HR chốt</th>
-                    <th class="pe-4 text-end text-uppercase fs-12 text-muted fw-bold" style="width: 140px;">Thao tác</th>
+                    <th class="ps-4" style="width: 42px;">
+                        <input type="checkbox" class="form-check-input" id="select-all-evaluations" {{ $hasApprovable ? '' : 'disabled' }} title="Chọn tất cả phiếu có thể duyệt">
+                    </th>
+                    <th class="text-uppercase fs-12 text-muted fw-bold" style="min-width: 240px;">Nhân viên</th>
+                    <th class="text-uppercase fs-12 text-muted fw-bold" style="width: 140px;">Kỳ đánh giá</th>
+                    <th class="text-uppercase fs-12 text-muted fw-bold" style="width: 160px;">Trạng thái</th>
+                    <th class="text-center text-uppercase fs-12 text-muted fw-bold" style="width: 150px;">Tự chấm</th>
+                    <th class="text-center text-uppercase fs-12 text-muted fw-bold" style="width: 150px;">Quản lý chấm</th>
+                    <th class="text-center text-uppercase fs-12 text-muted fw-bold" style="width: 150px;">HR chốt</th>
+                    <th class="pe-4 text-end text-uppercase fs-12 text-muted fw-bold" style="width: 230px;">Thao tác</th>
                 </tr>
             </thead>
             <tbody>
@@ -132,6 +138,11 @@
                     @endphp
                     <tr>
                         <td class="ps-4 py-3">
+                            @if(!empty($eval->can_quick_approve))
+                                <input type="checkbox" class="form-check-input eval-checkbox" value="{{ $eval->id }}">
+                            @endif
+                        </td>
+                        <td class="py-3">
                             <div class="d-flex align-items-center">
                                 <div class="avatar-sm me-3 flex-shrink-0">
                                     <div class="avatar-title rounded-circle bg-soft-primary text-primary fs-14 fw-bold">
@@ -146,6 +157,9 @@
                                         </span>
                                     </div>
                                     <div class="text-muted fs-12">
+                                        @if($eval->employee?->employee_code)
+                                            Mã NV: {{ $eval->employee->employee_code }} •
+                                        @endif
                                         {{ $eval->employee?->department?->name ?? 'Phòng ban' }} • {{ $eval->employee?->position ?? 'Nhân sự' }}
                                     </div>
                                 </div>
@@ -202,14 +216,25 @@
                             @endif
                         </td>
                         <td class="pe-4 text-end py-3">
-                            <a href="{{ route('backend.evaluation-approvals.edit', $eval->id) }}" class="btn btn-sm btn-primary px-3 py-1">
-                                <i class="ri-eye-line me-1"></i> Xem / Duyệt
-                            </a>
+                            <div class="d-inline-flex align-items-center justify-content-end gap-1">
+                                @if(!empty($eval->can_quick_approve))
+                                    <button type="button"
+                                            class="btn btn-sm btn-success px-2 py-1 btn-quick-approve"
+                                            data-id="{{ $eval->id }}"
+                                            data-name="{{ $eval->employee?->name ?? 'nhân viên' }}"
+                                            title="Duyệt nhanh theo điểm hiện tại">
+                                        <i class="ri-check-line me-1"></i>Duyệt nhanh
+                                    </button>
+                                @endif
+                                <a href="{{ route('backend.evaluation-approvals.edit', $eval->id) }}" class="btn btn-sm btn-primary px-2 py-1">
+                                    <i class="ri-eye-line me-1"></i> Xem / Duyệt
+                                </a>
+                            </div>
                         </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="7" class="text-center py-5 text-muted">
+                        <td colspan="8" class="text-center py-5 text-muted">
                             <i class="ri-inbox-line fs-36 d-block mb-2 text-muted"></i>
                             @if($currentStatus === 'waiting')
                                 Tuyệt vời! Hiện tại không có phiếu nào đang chờ bạn duyệt.

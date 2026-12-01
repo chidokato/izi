@@ -9,6 +9,7 @@ use App\Models\Employee;
 use App\Models\EvaluationCriterion;
 use App\Models\EvaluationGrade;
 use App\Models\EvaluationDetail;
+use Illuminate\Support\Facades\DB;
 
 class EvaluationApprovalController extends Controller
 {
@@ -37,6 +38,109 @@ class EvaluationApprovalController extends Controller
             return null; // Sale: HR duyệt trực tiếp
         }
         return $employee->manager_l2_id ? (int)$employee->manager_l2_id : ($employee->manager_id ? (int)$employee->manager_id : null);
+    }
+
+    /**
+     * Xác định vai trò thao tác hiện tại của user đối với một phiếu đánh giá ('hr', 'manager', hoặc 'viewer')
+     */
+    private function resolveActingAs($user, Evaluation $evaluation): string
+    {
+        if (!$user) {
+            return 'viewer';
+        }
+
+        $employee = $evaluation->employee;
+        $isHR = $this->isHRUser($user);
+        $managerReviewerId = $this->getManagerReviewerId($employee, $evaluation->evaluation_type);
+        $isManager = ($user->employee_id && $managerReviewerId && $user->employee_id == $managerReviewerId) || ($user->permission == 1);
+
+        if (!$isHR && !$isManager) {
+            return 'viewer';
+        }
+
+        $isSale = ($evaluation->evaluation_type ?: optional($employee)->evaluation_type) === 'sale';
+
+        if ($evaluation->status === 'submitted') {
+            if ($isSale || empty($managerReviewerId)) {
+                return $isHR ? 'hr' : 'viewer';
+            }
+
+            if ($isManager || ($isHR && $user->permission == 1)) {
+                return 'manager';
+            }
+
+            return 'viewer';
+        }
+
+        if ($evaluation->status === 'manager_reviewed') {
+            return $isHR ? 'hr' : 'viewer';
+        }
+
+        return 'viewer';
+    }
+
+    /**
+     * Duyệt nhanh một phiếu đánh giá dựa theo điểm đã có (ưu tiên lựa chọn của cấp hiện tại, fallback tự chấm)
+     */
+    private function approveEvaluationQuickly(Evaluation $evaluation, string $actingAs): void
+    {
+        $details = EvaluationDetail::with('criterion')->where('evaluation_id', $evaluation->id)->get();
+        $totalScore = 0;
+
+        if ($actingAs === 'hr') {
+            $hasHrSelected = $details->where('is_hr_selected', true)->isNotEmpty();
+            $hasManagerSelected = $details->where('is_manager_selected', true)->isNotEmpty();
+
+            foreach ($details as $detail) {
+                if ($hasHrSelected) {
+                    $isSelected = (bool)$detail->is_hr_selected;
+                } elseif ($hasManagerSelected) {
+                    $isSelected = (bool)$detail->is_manager_selected;
+                } else {
+                    $isSelected = (bool)$detail->is_self_selected;
+                }
+
+                $score = $isSelected ? (float)($detail->criterion->max_score ?? $detail->self_score ?? 0) : 0;
+                $detail->is_hr_selected = $isSelected;
+                $detail->hr_score = $score;
+                $detail->save();
+
+                if ($isSelected) {
+                    $totalScore += $score;
+                }
+            }
+
+            $evaluation->final_score = $totalScore;
+            $matchedGrade = EvaluationGrade::getGradeForScore($totalScore);
+            $evaluation->grade_id = $matchedGrade ? $matchedGrade->id : null;
+            $evaluation->status = 'hr_approved';
+        } else {
+            $hasManagerSelected = $details->where('is_manager_selected', true)->isNotEmpty();
+
+            foreach ($details as $detail) {
+                $isSelected = $hasManagerSelected
+                    ? (bool)$detail->is_manager_selected
+                    : (bool)$detail->is_self_selected;
+
+                $score = $isSelected ? (float)($detail->criterion->max_score ?? $detail->self_score ?? 0) : 0;
+                $detail->is_manager_selected = $isSelected;
+                $detail->manager_score = $score;
+                $detail->is_hr_selected = $isSelected;
+                $detail->hr_score = $score;
+                $detail->save();
+
+                if ($isSelected) {
+                    $totalScore += $score;
+                }
+            }
+
+            $evaluation->manager_total_score = $totalScore;
+            $matchedGrade = EvaluationGrade::getGradeForScore($totalScore);
+            $evaluation->grade_id = $matchedGrade ? $matchedGrade->id : null;
+            $evaluation->status = 'manager_reviewed';
+        }
+
+        $evaluation->save();
     }
 
     /**
@@ -294,6 +398,10 @@ class EvaluationApprovalController extends Controller
                 ->orderBy('id', 'desc')
                 ->paginate(20)
                 ->withQueryString();
+
+            $evaluations->getCollection()->each(function ($eval) use ($user) {
+                $eval->can_quick_approve = $this->resolveActingAs($user, $eval) !== 'viewer';
+            });
         }
 
         $grades = EvaluationGrade::orderBy('min_score', 'asc')->get();
@@ -568,5 +676,67 @@ class EvaluationApprovalController extends Controller
         $evaluation->save();
 
         return redirect()->route('backend.evaluation-approvals.index')->with('success', 'Đã lưu đánh giá thành công.');
+    }
+
+    public function quickApprove(Request $request, $id)
+    {
+        $user = auth()->user();
+        $evaluation = Evaluation::with('employee')->findOrFail($id);
+        $actingAs = $this->resolveActingAs($user, $evaluation);
+
+        if ($actingAs === 'viewer') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Bạn không có quyền duyệt nhanh phiếu này lúc này.',
+            ], 403);
+        }
+
+        DB::transaction(function () use ($evaluation, $actingAs) {
+            $this->approveEvaluationQuickly($evaluation, $actingAs);
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Đã duyệt nhanh phiếu đánh giá thành công.',
+        ]);
+    }
+
+    public function bulkApprove(Request $request)
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array)$request->input('ids', [])))));
+        if (empty($ids)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Vui lòng chọn ít nhất một phiếu để duyệt.',
+            ], 422);
+        }
+
+        $user = auth()->user();
+        $evaluations = Evaluation::with('employee')->whereIn('id', $ids)->get();
+
+        $approvedCount = 0;
+        DB::transaction(function () use ($evaluations, $user, &$approvedCount) {
+            foreach ($evaluations as $evaluation) {
+                $actingAs = $this->resolveActingAs($user, $evaluation);
+                if ($actingAs === 'viewer') {
+                    continue;
+                }
+                $this->approveEvaluationQuickly($evaluation, $actingAs);
+                $approvedCount++;
+            }
+        });
+
+        if ($approvedCount === 0) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Không có phiếu nào hợp lệ để duyệt.',
+            ], 403);
+        }
+
+        return response()->json([
+            'success' => true,
+            'approved_count' => $approvedCount,
+            'message' => "Đã duyệt thành công {$approvedCount} phiếu đánh giá.",
+        ]);
     }
 }

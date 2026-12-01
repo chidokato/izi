@@ -96,6 +96,20 @@
                 </div>
             @endif
 
+            <div id="bulk-action-bar" class="d-none bg-primary-subtle border-bottom px-3 py-2 d-flex align-items-center justify-content-between flex-wrap gap-2">
+                <span class="fs-13 text-dark">
+                    Đã chọn <strong id="selected-count">0</strong> phiếu đánh giá
+                </span>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button" id="btn-bulk-approve" class="btn btn-success btn-sm">
+                        <i class="ri-check-double-line me-1"></i> Duyệt hàng loạt
+                    </button>
+                    <button type="button" id="btn-clear-selection" class="btn btn-light btn-sm border">
+                        Bỏ chọn
+                    </button>
+                </div>
+            </div>
+
             <div id="evaluation-table-container">
                 @include('backend.evaluation_approvals._table')
             </div>
@@ -109,15 +123,45 @@ document.addEventListener('DOMContentLoaded', function () {
     const form = document.getElementById('evaluation-filter-form');
     const tabsContainer = document.getElementById('evaluation-tabs-container');
     const tableContainer = document.getElementById('evaluation-table-container');
+    const bulkActionBar = document.getElementById('bulk-action-bar');
+    const selectedCountEl = document.getElementById('selected-count');
+    const btnBulkApprove = document.getElementById('btn-bulk-approve');
+    const btnClearSelection = document.getElementById('btn-clear-selection');
 
     if (!form || !tabsContainer || !tableContainer) return;
 
     const searchInput = form.querySelector('input[name="search"]');
     const statusInput = form.querySelector('input[name="status"]');
     const selectInputs = form.querySelectorAll('select');
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+    const quickApproveUrlTemplate = "{{ route('backend.evaluation-approvals.quick-approve', ['id' => '__ID__']) }}";
+    const bulkApproveUrl = "{{ route('backend.evaluation-approvals.bulk-approve') }}";
 
     let debounceTimer = null;
     let activeController = null;
+
+    function getCheckedIds() {
+        return Array.from(tableContainer.querySelectorAll('.eval-checkbox:checked')).map(function (cb) {
+            return cb.value;
+        });
+    }
+
+    function updateBulkBar() {
+        const checkboxes = tableContainer.querySelectorAll('.eval-checkbox');
+        const checkedIds = getCheckedIds();
+        const selectAll = tableContainer.querySelector('#select-all-evaluations');
+
+        if (selectedCountEl) {
+            selectedCountEl.textContent = checkedIds.length;
+        }
+        if (bulkActionBar) {
+            bulkActionBar.classList.toggle('d-none', checkedIds.length === 0);
+        }
+        if (selectAll) {
+            selectAll.checked = checkboxes.length > 0 && checkedIds.length === checkboxes.length;
+            selectAll.indeterminate = checkedIds.length > 0 && checkedIds.length < checkboxes.length;
+        }
+    }
 
     function buildUrlFromForm() {
         const params = new URLSearchParams(new FormData(form));
@@ -157,6 +201,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (data.current_status && statusInput) {
                 statusInput.value = data.current_status;
             }
+            updateBulkBar();
             window.history.replaceState({}, '', url);
         })
         .catch(function (err) {
@@ -167,6 +212,26 @@ document.addEventListener('DOMContentLoaded', function () {
         .finally(function () {
             tableContainer.style.opacity = '';
             tableContainer.style.pointerEvents = '';
+        });
+    }
+
+    function postApproval(url, payload) {
+        return fetch(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': csrfToken,
+                'X-Requested-With': 'XMLHttpRequest',
+                'Accept': 'application/json'
+            },
+            body: JSON.stringify(payload || {})
+        }).then(function (response) {
+            return response.json().then(function (data) {
+                if (!response.ok || !data.success) {
+                    throw new Error(data.message || 'Có lỗi xảy ra khi duyệt phiếu.');
+                }
+                return data;
+            });
         });
     }
 
@@ -201,12 +266,111 @@ document.addEventListener('DOMContentLoaded', function () {
         fetchResults(link.href);
     });
 
+    tableContainer.addEventListener('change', function (e) {
+        if (e.target.id === 'select-all-evaluations') {
+            const checked = e.target.checked;
+            tableContainer.querySelectorAll('.eval-checkbox').forEach(function (cb) {
+                cb.checked = checked;
+            });
+            updateBulkBar();
+        } else if (e.target.classList.contains('eval-checkbox')) {
+            updateBulkBar();
+        }
+    });
+
     tableContainer.addEventListener('click', function (e) {
         const pageLink = e.target.closest('.pagination a');
-        if (!pageLink) return;
-        e.preventDefault();
-        fetchResults(pageLink.href);
+        if (pageLink) {
+            e.preventDefault();
+            fetchResults(pageLink.href);
+            return;
+        }
+
+        const quickBtn = e.target.closest('.btn-quick-approve');
+        if (quickBtn) {
+            const id = quickBtn.dataset.id;
+            const name = quickBtn.dataset.name || 'nhân viên';
+
+            Swal.fire({
+                title: 'Xác nhận duyệt nhanh?',
+                text: 'Duyệt phiếu đánh giá của ' + name + ' theo điểm hiện tại.',
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonColor: '#10b981',
+                confirmButtonText: 'Duyệt ngay',
+                cancelButtonText: 'Hủy'
+            }).then(function (result) {
+                if (!result.isConfirmed) return;
+
+                quickBtn.disabled = true;
+                const url = quickApproveUrlTemplate.replace('__ID__', id);
+                postApproval(url, {})
+                    .then(function (data) {
+                        Swal.fire({
+                            toast: true,
+                            position: 'top-end',
+                            icon: 'success',
+                            title: data.message || 'Đã duyệt nhanh thành công.',
+                            showConfirmButton: false,
+                            timer: 2200
+                        });
+                        fetchResults(window.location.href);
+                    })
+                    .catch(function (err) {
+                        quickBtn.disabled = false;
+                        Swal.fire('Lỗi', err.message, 'error');
+                    });
+            });
+        }
     });
+
+    if (btnClearSelection) {
+        btnClearSelection.addEventListener('click', function () {
+            tableContainer.querySelectorAll('.eval-checkbox').forEach(function (cb) {
+                cb.checked = false;
+            });
+            updateBulkBar();
+        });
+    }
+
+    if (btnBulkApprove) {
+        btnBulkApprove.addEventListener('click', function () {
+            const ids = getCheckedIds();
+            if (ids.length === 0) return;
+
+            Swal.fire({
+                title: 'Duyệt hàng loạt?',
+                text: 'Xác nhận duyệt nhanh ' + ids.length + ' phiếu đánh giá đã chọn theo điểm hiện tại.',
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonColor: '#10b981',
+                confirmButtonText: 'Duyệt ' + ids.length + ' phiếu',
+                cancelButtonText: 'Hủy'
+            }).then(function (result) {
+                if (!result.isConfirmed) return;
+
+                btnBulkApprove.disabled = true;
+                postApproval(bulkApproveUrl, { ids: ids })
+                    .then(function (data) {
+                        Swal.fire({
+                            toast: true,
+                            position: 'top-end',
+                            icon: 'success',
+                            title: data.message || 'Đã duyệt hàng loạt thành công.',
+                            showConfirmButton: false,
+                            timer: 2500
+                        });
+                        fetchResults(window.location.href);
+                    })
+                    .catch(function (err) {
+                        Swal.fire('Lỗi', err.message, 'error');
+                    })
+                    .finally(function () {
+                        btnBulkApprove.disabled = false;
+                    });
+            });
+        });
+    }
 });
 </script>
 @endpush
