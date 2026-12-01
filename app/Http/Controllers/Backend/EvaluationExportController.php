@@ -304,6 +304,31 @@ class EvaluationExportController extends Controller
             ];
         }
 
+        $collator = class_exists(\Collator::class) ? new \Collator('vi_VN') : null;
+        usort($rows, function ($a, $b) use ($collator) {
+            if ($collator) {
+                $deptCmp = $collator->compare($a['department_name'], $b['department_name']);
+                if ($deptCmp !== 0) {
+                    return $deptCmp;
+                }
+                $nameCmp = $collator->compare($a['employee_name'], $b['employee_name']);
+                if ($nameCmp !== 0) {
+                    return $nameCmp;
+                }
+            } else {
+                $deptCmp = strcmp(mb_strtolower($a['department_name'], 'UTF-8'), mb_strtolower($b['department_name'], 'UTF-8'));
+                if ($deptCmp !== 0) {
+                    return $deptCmp;
+                }
+                $nameCmp = strcmp(mb_strtolower($a['employee_name'], 'UTF-8'), mb_strtolower($b['employee_name'], 'UTF-8'));
+                if ($nameCmp !== 0) {
+                    return $nameCmp;
+                }
+            }
+
+            return [$b['year'], $b['month']] <=> [$a['year'], $a['month']];
+        });
+
         $departments = Department::orderBy('name', 'asc')->pluck('name', 'id');
 
         return compact(
