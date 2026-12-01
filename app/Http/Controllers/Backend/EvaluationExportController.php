@@ -20,7 +20,15 @@ class EvaluationExportController extends Controller
 {
     public function index(Request $request)
     {
-        return view('backend.evaluation_export.index', $this->buildReportData($request));
+        $data = $this->buildReportData($request);
+
+        if ($request->ajax()) {
+            return response()->json([
+                'table_html' => view('backend.evaluation_export._table', $data)->render(),
+            ]);
+        }
+
+        return view('backend.evaluation_export.index', $data);
     }
 
     public function export(Request $request)
@@ -41,7 +49,8 @@ class EvaluationExportController extends Controller
         }
         $headers = array_merge($headers, [
             'Tổng điểm',
-            'Xếp loại',
+            'Xếp loại QL',
+            'Xếp loại HR',
             'Quản lý cmt',
             'Hrm cmt',
             'Tháng',
@@ -88,14 +97,16 @@ class EvaluationExportController extends Controller
 
             $tailStart = $criteriaStartIndex + $criteriaCount;
             $totalCol = Coordinate::stringFromColumnIndex($tailStart);
-            $gradeCol = Coordinate::stringFromColumnIndex($tailStart + 1);
-            $mgrNoteCol = Coordinate::stringFromColumnIndex($tailStart + 2);
-            $hrNoteCol = Coordinate::stringFromColumnIndex($tailStart + 3);
-            $monthCol = Coordinate::stringFromColumnIndex($tailStart + 4);
-            $yearCol = Coordinate::stringFromColumnIndex($tailStart + 5);
+            $mgrGradeCol = Coordinate::stringFromColumnIndex($tailStart + 1);
+            $hrGradeCol = Coordinate::stringFromColumnIndex($tailStart + 2);
+            $mgrNoteCol = Coordinate::stringFromColumnIndex($tailStart + 3);
+            $hrNoteCol = Coordinate::stringFromColumnIndex($tailStart + 4);
+            $monthCol = Coordinate::stringFromColumnIndex($tailStart + 5);
+            $yearCol = Coordinate::stringFromColumnIndex($tailStart + 6);
 
             $sheet->setCellValue($totalCol . $rowNum, (float) $row['total_score']);
-            $sheet->setCellValue($gradeCol . $rowNum, $row['grade_name']);
+            $sheet->setCellValue($mgrGradeCol . $rowNum, $row['manager_grade_name']);
+            $sheet->setCellValue($hrGradeCol . $rowNum, $row['hr_grade_name']);
             $sheet->setCellValue($mgrNoteCol . $rowNum, $row['manager_note']);
             $sheet->setCellValue($hrNoteCol . $rowNum, $row['hr_note']);
             $sheet->setCellValue($monthCol . $rowNum, (int) $row['month']);
@@ -103,7 +114,7 @@ class EvaluationExportController extends Controller
 
             $sheet->getStyle('A' . $rowNum)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
             $sheet->getStyle('B' . $rowNum)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle($gradeCol . $rowNum)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle($mgrGradeCol . $rowNum . ':' . $hrGradeCol . $rowNum)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
             $sheet->getStyle($monthCol . $rowNum . ':' . $yearCol . $rowNum)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
             $rowNum++;
@@ -123,11 +134,12 @@ class EvaluationExportController extends Controller
         }
         $tailStart = $criteriaStartIndex + $criteriaCount;
         $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($tailStart))->setWidth(12);
-        $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($tailStart + 1))->setWidth(10);
-        $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($tailStart + 2))->setWidth(24);
+        $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($tailStart + 1))->setWidth(12);
+        $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($tailStart + 2))->setWidth(12);
         $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($tailStart + 3))->setWidth(24);
-        $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($tailStart + 4))->setWidth(9);
+        $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($tailStart + 4))->setWidth(24);
         $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($tailStart + 5))->setWidth(9);
+        $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($tailStart + 6))->setWidth(9);
 
         $sheet->freezePane('D2');
 
@@ -246,8 +258,15 @@ class EvaluationExportController extends Controller
                 $totalScore = (float) ($eval->self_total_score ?? 0);
             }
 
-            $gradeName = $eval->grade?->name
-                ?? (EvaluationGrade::getGradeForScore($totalScore)?->name ?? '');
+            $managerScore = (float) ($eval->manager_total_score ?: $eval->details->sum('manager_score'));
+            $managerGradeName = ($managerScore > 0 && in_array($eval->status, ['manager_reviewed', 'hr_approved'], true))
+                ? (EvaluationGrade::getGradeForScore($managerScore)?->name ?? '')
+                : '';
+
+            $hrScore = (float) ($eval->final_score ?? 0);
+            $hrGradeName = ($eval->status === 'hr_approved' && $hrScore > 0)
+                ? ($eval->grade?->name ?? (EvaluationGrade::getGradeForScore($hrScore)?->name ?? ''))
+                : '';
 
             $rows[] = [
                 'employee_code' => $employee?->employee_code ?? '',
@@ -255,7 +274,8 @@ class EvaluationExportController extends Controller
                 'department_name' => $employee?->department?->name ?? '',
                 'criteria_scores' => $criteriaScores,
                 'total_score' => $totalScore,
-                'grade_name' => $gradeName,
+                'manager_grade_name' => $managerGradeName,
+                'hr_grade_name' => $hrGradeName,
                 'manager_note' => $eval->manager_note ?? '',
                 'hr_note' => $eval->hr_note ?? '',
                 'month' => $eval->month,

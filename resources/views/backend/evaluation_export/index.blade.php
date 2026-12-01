@@ -3,24 +3,14 @@
 @section('page_title', 'Bảng xuất đánh giá năng lực')
 @section('content')
 
-@php
-    $formatScore = function ($val) {
-        if ($val === null || $val === '') {
-            return '';
-        }
-        $formatted = number_format((float) $val, 2, '.', '');
-        return rtrim(rtrim($formatted, '0'), '.');
-    };
-@endphp
-
 <div class="card">
     <div class="card-body">
-        <form method="get" class="row g-2 align-items-end">
+        <form id="evaluation-export-filter-form" method="get" action="{{ route('backend.evaluation-export.index') }}" class="row g-2 align-items-end">
             <div class="col-md-3">
                 <label for="eval-q" class="form-label">Nhân viên</label>
-                <input id="eval-q" name="q" class="form-control" placeholder="Mã hoặc tên nhân viên" value="{{ $q }}">
+                <input id="eval-q" name="q" class="form-control" placeholder="Mã hoặc tên nhân viên" value="{{ $q }}" autocomplete="off">
             </div>
-            <div class="col-md-2">
+            <div class="col-md-3">
                 <label for="eval-department" class="form-label">Phòng ban</label>
                 <select id="eval-department" class="form-select" name="department_id">
                     <option value="">Tất cả phòng ban</option>
@@ -57,9 +47,8 @@
                     <option value="draft" @selected($selectedStatus === 'draft')>Bản nháp</option>
                 </select>
             </div>
-            <div class="col-md-3 d-flex gap-2">
-                <button type="submit" class="btn btn-secondary w-100">Lọc dữ liệu</button>
-                <button type="submit" formaction="{{ route('backend.evaluation-export.export') }}" class="btn btn-success w-100 text-nowrap">
+            <div class="col-md-2">
+                <button type="submit" id="btn-export-excel" formaction="{{ route('backend.evaluation-export.export') }}" class="btn btn-success w-100 text-nowrap">
                     <i class="ri-file-excel-2-line align-bottom me-1"></i> Xuất Excel
                 </button>
             </div>
@@ -68,53 +57,95 @@
 </div>
 
 <div class="card">
-    <div class="card-body">
-        <div class="table-responsive" style="max-height: 70vh;">
-            <table class="table table-bordered table-nowrap align-middle table-sm mb-0" style="font-size: 13px;">
-                <thead class="table-light" style="position: sticky; top: 0; z-index: 10;">
-                    <tr>
-                        <th class="text-center align-middle" style="position: sticky; left: 0; background-color: #f3f6f9; z-index: 20; min-width: 48px;">STT</th>
-                        <th class="text-center align-middle" style="position: sticky; left: 48px; background-color: #f3f6f9; z-index: 20; min-width: 120px;">MNV</th>
-                        <th class="text-center align-middle" style="position: sticky; left: 168px; background-color: #f3f6f9; z-index: 20; min-width: 170px;">Phòng Ban</th>
-                        @foreach($parentCriteria as $criterion)
-                            <th class="text-center align-middle" style="min-width: 130px;">{{ $criterion->name }}</th>
-                        @endforeach
-                        <th class="text-center align-middle" style="min-width: 90px;">Tổng điểm</th>
-                        <th class="text-center align-middle" style="min-width: 80px;">Xếp loại</th>
-                        <th class="text-center align-middle" style="min-width: 160px;">Quản lý cmt</th>
-                        <th class="text-center align-middle" style="min-width: 160px;">Hrm cmt</th>
-                        <th class="text-center align-middle" style="min-width: 65px;">Tháng</th>
-                        <th class="text-center align-middle" style="min-width: 70px;">Năm</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse($rows as $index => $row)
-                        <tr>
-                            <td class="text-center" style="position: sticky; left: 0; background-color: #fff; z-index: 1;">{{ $index + 1 }}</td>
-                            <td class="text-center fw-medium" style="position: sticky; left: 48px; background-color: #fff; z-index: 1;" title="{{ $row['employee_name'] }}">{{ $row['employee_code'] }}</td>
-                            <td style="position: sticky; left: 168px; background-color: #fff; z-index: 1;">{{ $row['department_name'] }}</td>
-                            @foreach($parentCriteria as $criterion)
-                                @php
-                                    $score = $row['criteria_scores'][$criterion->id] ?? null;
-                                @endphp
-                                <td class="text-end">{{ $score !== null ? $formatScore($score) : '' }}</td>
-                            @endforeach
-                            <td class="text-end fw-semibold">{{ $formatScore($row['total_score']) }}</td>
-                            <td class="text-center fw-semibold">{{ $row['grade_name'] }}</td>
-                            <td class="text-wrap" style="max-width: 240px;">{{ $row['manager_note'] }}</td>
-                            <td class="text-wrap" style="max-width: 240px;">{{ $row['hr_note'] }}</td>
-                            <td class="text-center">{{ $row['month'] }}</td>
-                            <td class="text-center">{{ $row['year'] }}</td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="{{ 9 + $parentCriteria->count() }}" class="text-center text-muted py-4">Chưa có dữ liệu đánh giá.</td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
+    <div class="card-body" id="evaluation-export-table-container">
+        @include('backend.evaluation_export._table')
     </div>
 </div>
 
 @endsection
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const form = document.getElementById('evaluation-export-filter-form');
+    const tableContainer = document.getElementById('evaluation-export-table-container');
+
+    if (!form || !tableContainer) return;
+
+    const searchInput = document.getElementById('eval-q');
+    const selectInputs = form.querySelectorAll('select');
+
+    let debounceTimer = null;
+    let activeController = null;
+
+    function buildUrlFromForm() {
+        const params = new URLSearchParams(new FormData(form));
+        return form.action + '?' + params.toString();
+    }
+
+    function fetchResults(url) {
+        if (activeController) {
+            activeController.abort();
+        }
+        activeController = new AbortController();
+
+        tableContainer.style.opacity = '0.55';
+        tableContainer.style.pointerEvents = 'none';
+
+        fetch(url, {
+            method: 'GET',
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                'Accept': 'application/json'
+            },
+            signal: activeController.signal
+        })
+        .then(function (response) {
+            if (!response.ok) {
+                throw new Error('HTTP ' + response.status);
+            }
+            return response.json();
+        })
+        .then(function (data) {
+            if (typeof data.table_html === 'string') {
+                tableContainer.innerHTML = data.table_html;
+            }
+            window.history.replaceState({}, '', url);
+        })
+        .catch(function (err) {
+            if (err.name !== 'AbortError') {
+                window.location.href = url;
+            }
+        })
+        .finally(function () {
+            tableContainer.style.opacity = '';
+            tableContainer.style.pointerEvents = '';
+        });
+    }
+
+    form.addEventListener('submit', function (e) {
+        if (e.submitter && e.submitter.id === 'btn-export-excel') {
+            return;
+        }
+        e.preventDefault();
+        clearTimeout(debounceTimer);
+        fetchResults(buildUrlFromForm());
+    });
+
+    if (searchInput) {
+        searchInput.addEventListener('input', function () {
+            clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(function () {
+                fetchResults(buildUrlFromForm());
+            }, 350);
+        });
+    }
+
+    selectInputs.forEach(function (select) {
+        select.addEventListener('change', function () {
+            fetchResults(buildUrlFromForm());
+        });
+    });
+});
+</script>
+@endpush
