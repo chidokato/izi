@@ -43,7 +43,7 @@ class EvaluationExportController extends Controller
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Xuất đánh giá');
 
-        $headers = ['STT', 'MNV', 'Phòng Ban'];
+        $headers = ['STT', 'MNV', 'Tên NV', 'Phòng Ban'];
         foreach ($parentCriteria as $criterion) {
             $headers[] = $criterion->name;
         }
@@ -78,14 +78,15 @@ class EvaluationExportController extends Controller
             ],
         ]);
 
-        $criteriaStartIndex = 4;
+        $criteriaStartIndex = 5;
         $criteriaCount = $parentCriteria->count();
 
         $rowNum = 2;
         foreach ($rows as $index => $row) {
             $sheet->setCellValue('A' . $rowNum, $index + 1);
             $sheet->setCellValueExplicit('B' . $rowNum, (string) $row['employee_code'], DataType::TYPE_STRING);
-            $sheet->setCellValue('C' . $rowNum, $row['department_name']);
+            $sheet->setCellValue('C' . $rowNum, $row['employee_name']);
+            $sheet->setCellValue('D' . $rowNum, $row['department_name']);
 
             foreach ($parentCriteria as $cIdx => $criterion) {
                 $col = Coordinate::stringFromColumnIndex($criteriaStartIndex + $cIdx);
@@ -129,6 +130,7 @@ class EvaluationExportController extends Controller
         $sheet->getColumnDimension('A')->setWidth(6);
         $sheet->getColumnDimension('B')->setWidth(16);
         $sheet->getColumnDimension('C')->setWidth(24);
+        $sheet->getColumnDimension('D')->setWidth(22);
         for ($i = 0; $i < $criteriaCount; $i++) {
             $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($criteriaStartIndex + $i))->setWidth(22);
         }
@@ -141,7 +143,7 @@ class EvaluationExportController extends Controller
         $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($tailStart + 5))->setWidth(9);
         $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($tailStart + 6))->setWidth(9);
 
-        $sheet->freezePane('D2');
+        $sheet->freezePane('E2');
 
         $monthSuffix = ($selectedMonth !== 'all' && $selectedMonth !== '') ? 'T' . $selectedMonth : 'tat-ca-thang';
         $yearSuffix = ($selectedYear !== 'all' && $selectedYear !== '') ? $selectedYear : 'tat-ca-nam';

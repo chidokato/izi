@@ -12,9 +12,10 @@
     <table class="table table-bordered table-nowrap align-middle table-sm mb-0" style="font-size: 13px;">
         <thead class="table-light" style="position: sticky; top: 0; z-index: 10;">
             <tr>
-                <th class="text-center align-middle" style="position: sticky; left: 0; background-color: #f3f6f9; z-index: 20; min-width: 48px;">STT</th>
-                <th class="text-center align-middle" style="position: sticky; left: 48px; background-color: #f3f6f9; z-index: 20; min-width: 120px;">MNV</th>
-                <th class="text-center align-middle" style="position: sticky; left: 168px; background-color: #f3f6f9; z-index: 20; min-width: 170px;">Phòng Ban</th>
+                <th class="text-center align-middle" style="position: sticky; left: 0; background-color: #f3f6f9; z-index: 20; width: 48px; min-width: 48px; box-shadow: inset -1px 0 0 #dee2e6;">STT</th>
+                <th class="text-center align-middle" style="position: sticky; left: 48px; background-color: #f3f6f9; z-index: 20; width: 105px; min-width: 105px; box-shadow: inset -1px 0 0 #dee2e6;">MNV</th>
+                <th class="text-center align-middle" style="position: sticky; left: 153px; background-color: #f3f6f9; z-index: 20; width: 165px; min-width: 165px; box-shadow: inset -1px 0 0 #dee2e6;">Tên NV</th>
+                <th class="text-center align-middle" style="position: sticky; left: 318px; background-color: #f3f6f9; z-index: 20; min-width: 150px; box-shadow: inset -1px 0 0 #dee2e6;">Phòng Ban</th>
                 @foreach($parentCriteria as $criterion)
                     <th class="text-center align-middle" style="width: 95px; min-width: 95px; max-width: 95px;" title="{{ $criterion->name }}">
                         <div class="text-truncate mx-auto" style="max-width: 85px;">{{ $criterion->name }}</div>
@@ -32,16 +33,17 @@
         <tbody>
             @forelse($rows as $index => $row)
                 <tr>
-                    <td class="text-center" style="position: sticky; left: 0; background-color: #fff; z-index: 1;">{{ $index + 1 }}</td>
-                    <td class="text-center fw-medium" style="position: sticky; left: 48px; background-color: #fff; z-index: 1;" title="{{ $row['employee_name'] }}">{{ $row['employee_code'] }}</td>
-                    <td style="position: sticky; left: 168px; background-color: #fff; z-index: 1;">{{ $row['department_name'] }}</td>
+                    <td class="text-center" style="position: sticky; left: 0; background-color: #fff; z-index: 1; width: 48px; min-width: 48px; box-shadow: inset -1px 0 0 #dee2e6;">{{ $index + 1 }}</td>
+                    <td class="text-center fw-medium" style="position: sticky; left: 48px; background-color: #fff; z-index: 1; width: 105px; min-width: 105px; box-shadow: inset -1px 0 0 #dee2e6;">{{ $row['employee_code'] }}</td>
+                    <td class="fw-medium" style="position: sticky; left: 153px; background-color: #fff; z-index: 1; width: 165px; min-width: 165px; box-shadow: inset -1px 0 0 #dee2e6;">{{ $row['employee_name'] }}</td>
+                    <td style="position: sticky; left: 318px; background-color: #fff; z-index: 1; box-shadow: inset -1px 0 0 #dee2e6;">{{ $row['department_name'] }}</td>
                     @foreach($parentCriteria as $criterion)
                         @php
                             $score = $row['criteria_scores'][$criterion->id] ?? null;
                         @endphp
-                        <td class="text-end">{{ $score !== null ? $formatScore($score) : '' }}</td>
+                        <td class="text-center">{{ $score !== null ? $formatScore($score) : '' }}</td>
                     @endforeach
-                    <td class="text-end fw-semibold">{{ $formatScore($row['total_score']) }}</td>
+                    <td class="text-center fw-semibold">{{ $formatScore($row['total_score']) }}</td>
                     <td class="text-center fw-semibold">{{ $row['manager_grade_name'] }}</td>
                     <td class="text-center fw-semibold">{{ $row['hr_grade_name'] }}</td>
                     <td class="text-truncate {{ filled($row['manager_note']) ? 'btn-view-note text-primary' : '' }}"
@@ -63,7 +65,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="{{ 10 + $parentCriteria->count() }}" class="text-center text-muted py-4">Chưa có dữ liệu đánh giá.</td>
+                    <td colspan="{{ 11 + $parentCriteria->count() }}" class="text-center text-muted py-4">Chưa có dữ liệu đánh giá.</td>
                 </tr>
             @endforelse
         </tbody>
