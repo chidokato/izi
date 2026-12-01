@@ -539,17 +539,6 @@ class EvaluationApprovalController extends Controller
             });
         $grades = EvaluationGrade::orderBy('min_score', 'asc')->get();
 
-        session([
-            'evaluation_approvals.filters' => array_filter([
-                'status' => $currentStatus,
-                'search' => $request->input('search'),
-                'department_id' => $request->input('department_id'),
-                'month' => $selectedMonth,
-                'year' => $selectedYear,
-                'page' => $request->input('page'),
-            ], fn ($value) => $value !== null && $value !== ''),
-        ]);
-
         // Đảm bảo tất cả tiêu chí lá đều có bản ghi trong evaluation_details
         $existingCriteriaIds = $evaluation->details->pluck('criteria_id')->toArray();
         $missingDetails = [];
