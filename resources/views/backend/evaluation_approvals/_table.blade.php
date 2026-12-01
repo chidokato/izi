@@ -49,8 +49,8 @@
                         </td>
                         <td class="py-3">
                             <div class="d-flex align-items-center">
-                                <div class="avatar-sm me-3 flex-shrink-0">
-                                    <div class="avatar-title rounded-circle bg-soft-danger text-danger fs-14 fw-bold">
+                                <div class="avatar-xs me-2 flex-shrink-0">
+                                    <div class="avatar-title rounded-circle bg-danger-subtle text-danger fs-12 fw-bold">
                                         {{ mb_substr($emp->name ?? 'N', 0, 1) }}
                                     </div>
                                 </div>
@@ -144,8 +144,8 @@
                         </td>
                         <td class="py-3">
                             <div class="d-flex align-items-center">
-                                <div class="avatar-sm me-3 flex-shrink-0">
-                                    <div class="avatar-title rounded-circle bg-soft-primary text-primary fs-14 fw-bold">
+                                <div class="avatar-xs me-2 flex-shrink-0">
+                                    <div class="avatar-title rounded-circle bg-primary-subtle text-primary fs-12 fw-bold">
                                         {{ mb_substr($eval->employee?->name ?? 'N', 0, 1) }}
                                     </div>
                                 </div>
