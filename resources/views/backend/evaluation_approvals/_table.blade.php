@@ -128,7 +128,7 @@
                     <th class="text-center text-uppercase fs-12 text-muted fw-bold" style="width: 150px;">Tự chấm</th>
                     <th class="text-center text-uppercase fs-12 text-muted fw-bold" style="width: 150px;">Quản lý chấm</th>
                     <th class="text-center text-uppercase fs-12 text-muted fw-bold" style="width: 150px;">HR chốt</th>
-                    <th class="pe-4 text-end text-uppercase fs-12 text-muted fw-bold" style="width: 230px;">Thao tác</th>
+                    <th class="pe-4 text-end text-uppercase fs-12 text-muted fw-bold" style="width: 170px;">Thao tác</th>
                 </tr>
             </thead>
             <tbody>
@@ -216,18 +216,18 @@
                             @endif
                         </td>
                         <td class="pe-4 text-end py-3">
-                            <div class="d-inline-flex align-items-center justify-content-end gap-1">
+                            <div class="d-inline-flex align-items-center justify-content-end gap-1 flex-nowrap">
                                 @if(!empty($eval->can_quick_approve))
                                     <button type="button"
-                                            class="btn btn-sm btn-success px-2 py-1 btn-quick-approve"
+                                            class="btn btn-sm btn-success px-2 py-1 text-nowrap btn-quick-approve"
                                             data-id="{{ $eval->id }}"
                                             data-name="{{ $eval->employee?->name ?? 'nhân viên' }}"
                                             title="Duyệt nhanh theo điểm hiện tại">
-                                        <i class="ri-check-line me-1"></i>Duyệt nhanh
+                                        <i class="ri-check-line me-1"></i>Duyệt
                                     </button>
                                 @endif
-                                <a href="{{ route('backend.evaluation-approvals.edit', $eval->id) }}" class="btn btn-sm btn-primary px-2 py-1">
-                                    <i class="ri-eye-line me-1"></i> Xem / Duyệt
+                                <a href="{{ route('backend.evaluation-approvals.edit', $eval->id) }}" class="btn btn-sm btn-primary px-2 py-1 text-nowrap" title="Xem / Duyệt chi tiết">
+                                    <i class="ri-eye-line me-1"></i>Xem
                                 </a>
                             </div>
                         </td>

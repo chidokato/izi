@@ -5,6 +5,7 @@
 @section('breadcrumb', 'Duyệt đánh giá')
 
 @push('styles')
+<link href="{{ asset('admin-assets/libs/select2/select2.min.css') }}" rel="stylesheet" type="text/css" />
 <style>
     .nav-tabs-custom .nav-link {
         font-size: 13px;
@@ -18,6 +19,23 @@
         color: #2563eb !important;
         font-weight: 600;
         border-bottom: 2px solid #2563eb !important;
+    }
+    .select2-container {
+        width: 100% !important;
+    }
+    .select2-container--default .select2-selection--single {
+        height: 31px;
+        border: 1px solid #ced4da;
+        border-radius: 0.25rem;
+        font-size: 0.8125rem;
+    }
+    .select2-container--default .select2-selection--single .select2-selection__rendered {
+        line-height: 29px;
+        padding-left: 0.5rem;
+        color: #212529;
+    }
+    .select2-container--default .select2-selection--single .select2-selection__arrow {
+        height: 29px;
     }
 </style>
 @endpush
@@ -52,7 +70,7 @@
                         </div>
                     </div>
                     <div class="col-xxl-3 col-md-4 col-sm-6">
-                        <select class="form-select form-select-sm" name="department_id">
+                        <select class="form-select form-select-sm" name="department_id" id="filter-department-id">
                             @if($departments->count() > 1 || $departments->isEmpty())
                                 <option value="">Tất cả phòng ban</option>
                             @endif
@@ -118,6 +136,8 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('admin-assets/libs/jquery/jquery.js') }}"></script>
+<script src="{{ asset('admin-assets/libs/select2/select2.min.js') }}"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const form = document.getElementById('evaluation-filter-form');
@@ -132,7 +152,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const searchInput = form.querySelector('input[name="search"]');
     const statusInput = form.querySelector('input[name="status"]');
-    const selectInputs = form.querySelectorAll('select');
+    const departmentSelect = document.getElementById('filter-department-id');
+    const selectInputs = form.querySelectorAll('select:not(#filter-department-id)');
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
     const quickApproveUrlTemplate = "{{ route('backend.evaluation-approvals.quick-approve', ['id' => '__ID__']) }}";
     const bulkApproveUrl = "{{ route('backend.evaluation-approvals.bulk-approve') }}";
@@ -255,6 +276,19 @@ document.addEventListener('DOMContentLoaded', function () {
             fetchResults(buildUrlFromForm());
         });
     });
+
+    if (departmentSelect && window.jQuery && jQuery.fn.select2) {
+        jQuery(departmentSelect).select2({
+            width: '100%',
+            placeholder: 'Tất cả phòng ban'
+        }).on('change', function () {
+            fetchResults(buildUrlFromForm());
+        });
+    } else if (departmentSelect) {
+        departmentSelect.addEventListener('change', function () {
+            fetchResults(buildUrlFromForm());
+        });
+    }
 
     tabsContainer.addEventListener('click', function (e) {
         const link = e.target.closest('a.nav-link');
