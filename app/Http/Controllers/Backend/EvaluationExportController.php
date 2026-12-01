@@ -185,6 +185,19 @@ class EvaluationExportController extends Controller
 
         if ($selectedStatus === 'all' || $selectedStatus === '') {
             $query->whereIn('status', ['submitted', 'manager_reviewed', 'hr_approved']);
+        } elseif ($selectedStatus === 'manager_reviewed') {
+            $query->where(function ($sub) {
+                $sub->where('status', 'manager_reviewed')
+                    ->orWhere(function ($qHr) {
+                        $qHr->where('status', 'hr_approved')
+                            ->where(function ($qMgr) {
+                                $qMgr->where('manager_total_score', '>', 0)
+                                    ->orWhereHas('details', function ($qd) {
+                                        $qd->where('manager_score', '>', 0);
+                                    });
+                            });
+                    });
+            });
         } else {
             $query->where('status', $selectedStatus);
         }
@@ -220,7 +233,10 @@ class EvaluationExportController extends Controller
                 }
                 $parentId = $criterion->parent_id ?: $criterion->id;
 
-                if ($eval->status === 'hr_approved') {
+                if ($selectedStatus === 'manager_reviewed') {
+                    $selected = (bool) $detail->is_manager_selected;
+                    $score = (float) $detail->manager_score;
+                } elseif ($eval->status === 'hr_approved') {
                     $selected = (bool) $detail->is_hr_selected;
                     $score = (float) $detail->hr_score;
                 } elseif ($eval->status === 'manager_reviewed') {
@@ -250,7 +266,9 @@ class EvaluationExportController extends Controller
                 }
             }
 
-            if ($eval->status === 'hr_approved') {
+            if ($selectedStatus === 'manager_reviewed') {
+                $totalScore = (float) ($eval->manager_total_score ?: $eval->details->sum('manager_score'));
+            } elseif ($eval->status === 'hr_approved') {
                 $totalScore = (float) ($eval->final_score ?? 0);
             } elseif ($eval->status === 'manager_reviewed') {
                 $totalScore = (float) ($eval->manager_total_score ?? 0);
