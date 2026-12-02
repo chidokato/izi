@@ -53,7 +53,7 @@ class EmployeeController extends Controller
             $query->where('e.status', $request->input('status'));
         }
 
-        return view('backend.employees.index', [
+        $data = [
             'employees' => $query->orderBy('e.employee_code')->paginate(50)->withQueryString(),
             'departments' => DB::table('departments')->where('status', 'active')->orderBy('name')->get(['id', 'name']),
             'managers' => DB::table('employees')
@@ -70,7 +70,15 @@ class EmployeeController extends Controller
                 ->whereIn('e.position', ['team_leader', 'manager', 'director'])
                 ->orderBy('e.name')
                 ->get(['e.id', 'e.name', 'e.employee_code', 'e.department_id']),
-        ]);
+        ];
+
+        if ($request->ajax()) {
+            return response()->json([
+                'table_html' => view('backend.employees._table', $data)->render(),
+            ]);
+        }
+
+        return view('backend.employees.index', $data);
     }
 
     public function create()

@@ -4,6 +4,21 @@
 @section('page_title', 'User')
 @section('breadcrumb', 'User')
 
+@push('styles')
+    <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+    <style>
+        .select2-container .select2-selection--single {
+            height: 38px;
+            border: 1px solid #ced4da;
+            display: flex;
+            align-items: center;
+        }
+        .select2-container--default .select2-selection--single .select2-selection__arrow {
+            height: 36px;
+        }
+    </style>
+@endpush
+
 @section('content')
     <div class="card">
         <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
@@ -15,12 +30,14 @@
                     </button>
                 </div>
 
-                <select name="department_id" class="form-select" style="width: auto; min-width: 170px;">
-                    <option value="">Tất cả phòng ban</option>
-                    @foreach($departments as $id => $departmentName)
-                        <option value="{{ $id }}" @selected((string) ($departmentId ?? '') === (string) $id)>{{ $departmentName }}</option>
-                    @endforeach
-                </select>
+                <div style="min-width: 210px;">
+                    <select id="users-department-select" name="department_id" class="form-select select2">
+                        <option value="">Tất cả phòng ban</option>
+                        @foreach($departments as $id => $departmentName)
+                            <option value="{{ $id }}" @selected((string) ($departmentId ?? '') === (string) $id)>{{ $departmentName }}</option>
+                        @endforeach
+                    </select>
+                </div>
 
                 <select name="permission" class="form-select" style="width: auto; min-width: 145px;">
                     <option value="">Tất cả quyền</option>
@@ -36,7 +53,7 @@
                 </select>
 
                 <button type="button" id="users-filter-reset" class="btn btn-soft-secondary text-nowrap">
-                    <i class="ri-refresh-line align-bottom me-1"></i>Làm mới
+                    <i class="ri-refresh-line align-bottom me-1"></i>
                 </button>
             </form>
 
@@ -49,6 +66,8 @@
 @endsection
 
 @push('scripts')
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const form = document.getElementById('users-filter-form');
@@ -58,6 +77,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const searchInput = document.getElementById('users-search-input');
     const clearBtn = document.getElementById('users-search-clear');
     const resetBtn = document.getElementById('users-filter-reset');
+    const departmentSelect = document.getElementById('users-department-select');
     const selectInputs = form.querySelectorAll('select');
 
     let debounceTimer = null;
@@ -146,7 +166,19 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    if (window.jQuery && $.fn.select2 && departmentSelect) {
+        $(departmentSelect).select2({
+            width: '100%'
+        }).on('change', function () {
+            clearTimeout(debounceTimer);
+            fetchResults(buildUrlFromForm());
+        });
+    }
+
     selectInputs.forEach(function (select) {
+        if (select === departmentSelect && window.jQuery && $.fn.select2) {
+            return;
+        }
         select.addEventListener('change', function () {
             clearTimeout(debounceTimer);
             fetchResults(buildUrlFromForm());
@@ -160,6 +192,9 @@ document.addEventListener('DOMContentLoaded', function () {
             selectInputs.forEach(function (select) {
                 select.value = '';
             });
+            if (window.jQuery && $.fn.select2 && departmentSelect) {
+                $(departmentSelect).val('').trigger('change.select2');
+            }
             toggleClearButton();
             fetchResults(form.action);
         });

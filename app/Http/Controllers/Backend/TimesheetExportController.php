@@ -19,7 +19,15 @@ class TimesheetExportController extends Controller
 {
     public function index(Request $request)
     {
-        return view('backend.timesheet_export.index', $this->buildReportData($request));
+        $data = $this->buildReportData($request);
+
+        if ($request->ajax()) {
+            return response()->json([
+                'table_html' => view('backend.timesheet_export._table', $data)->render(),
+            ]);
+        }
+
+        return view('backend.timesheet_export.index', $data);
     }
 
     public function export(Request $request)

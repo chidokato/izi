@@ -83,15 +83,55 @@
 
 <div class="card">
     <div class="card-header d-flex flex-wrap gap-2 align-items-center justify-content-between">
-        <h5 class="card-title mb-0">Nhân viên <span class="badge bg-primary ms-1">{{ $employees->total() }}</span></h5>
-        <div class="d-flex gap-2">
+        <form id="employees-filter-form" method="get" action="{{ route('backend.employees.index') }}" class="d-flex flex-wrap align-items-center gap-2">
             @if(request('view_deleted'))
-                <a href="{{ route('backend.employees.index') }}" class="btn btn-info"><i class="ri-eye-line align-bottom me-1"></i> Danh sách hiện tại</a>
-            @else
-                <a href="{{ route('backend.employees.index', ['view_deleted' => 1]) }}" class="btn btn-warning"><i class="ri-eye-off-line align-bottom me-1"></i> Đã xóa / Ẩn</a>
+                <input type="hidden" name="view_deleted" value="1">
             @endif
-            <button type="button" class="btn btn-secondary" onclick="document.getElementById('import-leave-input').click()"><i class="ri-file-excel-line align-bottom me-1"></i> Up file phép năm</button>
-            <a href="{{ route('backend.employees.create') }}" class="btn btn-success"><i class="ri-add-line align-bottom me-1"></i> Thêm nhân viên</a>
+
+            <div class="position-relative" style="min-width: 200px;">
+                <input id="employee-q" class="form-control pe-4" name="q" value="{{ request('q') }}" placeholder="Tìm mã hoặc tên NV..." autocomplete="off">
+                <button type="button" id="employees-search-clear" class="btn btn-link position-absolute end-0 top-50 translate-middle-y text-muted p-0 me-2 text-decoration-none {{ trim((string) request('q', '')) === '' ? 'd-none' : '' }}" aria-label="Xóa tìm kiếm">
+                    <i class="ri-close-line"></i>
+                </button>
+            </div>
+
+            <div style="min-width: 190px;">
+                <select id="employee-department" name="department_id" class="form-select select2">
+                    <option value="">Tất cả phòng ban</option>
+                    <option value="none" @selected(request('department_id') === 'none')>Chưa có phòng ban</option>
+                    @foreach($departments as $department)
+                        <option value="{{ $department->id }}" @selected((string)request('department_id') === (string)$department->id)>{{ $department->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+
+            <select id="employee-position" name="position" class="form-select" style="width: auto; min-width: 135px;">
+                <option value="">Tất cả chức vụ</option>
+                @foreach(['employee'=>'Nhân viên','team_leader'=>'Trưởng nhóm','manager'=>'Trưởng phòng','director'=>'Giám đốc'] as $value=>$label)
+                    <option value="{{ $value }}" @selected(request('position') === $value)>{{ $label }}</option>
+                @endforeach
+            </select>
+
+            <select id="employee-status" name="status" class="form-select" style="width: auto; min-width: 145px;">
+                <option value="">Tất cả trạng thái</option>
+                @foreach(['active'=>'Chính thức','probation'=>'Thử việc','inactive'=>'Công tác viên','resigned'=>'Nghỉ việc'] as $value=>$label)
+                    <option value="{{ $value }}" @selected(request('status') === $value)>{{ $label }}</option>
+                @endforeach
+            </select>
+
+            <button type="button" id="employees-filter-reset" class="btn btn-soft-secondary text-nowrap" title="Làm mới">
+                <i class="ri-refresh-line"></i>
+            </button>
+        </form>
+
+        <div class="d-flex flex-wrap gap-2 ms-auto">
+            @if(request('view_deleted'))
+                <a href="{{ route('backend.employees.index') }}" class="btn btn-info text-nowrap" title="Danh sách hiện tại"><i class="ri-eye-line align-bottom me-1"></i>Hiện tại</a>
+            @else
+                <a href="{{ route('backend.employees.index', ['view_deleted' => 1]) }}" class="btn btn-warning text-nowrap" title="Đã xóa / Ẩn"><i class="ri-eye-off-line align-bottom me-1"></i>Đã xóa</a>
+            @endif
+            <button type="button" class="btn btn-secondary text-nowrap" title="Up file phép năm" onclick="document.getElementById('import-leave-input').click()"><i class="ri-file-excel-line align-bottom me-1"></i>Nhập phép</button>
+            <a href="{{ route('backend.employees.create') }}" class="btn btn-success text-nowrap" title="Thêm nhân viên"><i class="ri-add-line align-bottom me-1"></i>Thêm NV</a>
             <form id="import-leave-form" action="{{ route('backend.employees.import-leave') }}" method="POST" enctype="multipart/form-data" class="d-none">
                 @csrf
                 <input type="file" name="file" id="import-leave-input" accept=".xlsx,.xls,.csv" onchange="document.getElementById('import-leave-form').submit()">
@@ -99,150 +139,14 @@
         </div>
     </div>
     <div class="card-body">
-        <form method="get" action="{{ route('backend.employees.index') }}" class="row g-3 mb-4">
-            <div class="col-md-3">
-                <label for="employee-q" class="form-label">Mã/tên nhân viên</label>
-                <input id="employee-q" class="form-control" name="q" value="{{ request('q') }}" placeholder="Nhập mã hoặc họ tên">
-            </div>
-            <div class="col-md-2">
-                <label for="employee-department" class="form-label">Phòng ban</label>
-                <select id="employee-department" name="department_id" class="form-select select2">
-                    <option value="">Tất cả</option>
-                    <option value="none" @selected(request('department_id') === 'none')>-- Không thuộc phòng nào --</option>
-                    @foreach($departments as $department)
-                        <option value="{{ $department->id }}" @selected((string)request('department_id') === (string)$department->id)>{{ $department->name }}</option>
-                    @endforeach
-                </select>
-            </div>
-            <div class="col-md-2">
-                <label for="employee-position" class="form-label">Chức vụ</label>
-                <select id="employee-position" name="position" class="form-select">
-                    <option value="">Tất cả</option>
-                    @foreach(['employee'=>'Nhân viên','team_leader'=>'Trưởng nhóm','manager'=>'Trưởng phòng','director'=>'Giám đốc'] as $value=>$label)
-                        <option value="{{ $value }}" @selected(request('position') === $value)>{{ $label }}</option>
-                    @endforeach
-                </select>
-            </div>
-            <div class="col-md-2">
-                <label for="employee-status" class="form-label">Trạng thái</label>
-                <select id="employee-status" name="status" class="form-select">
-                    <option value="">Tất cả</option>
-                    @foreach(['active'=>'Chính thức','probation'=>'Thử việc','inactive'=>'Công tác viên','resigned'=>'Nghỉ việc'] as $value=>$label)
-                        <option value="{{ $value }}" @selected(request('status') === $value)>{{ $label }}</option>
-                    @endforeach
-                </select>
-            </div>
-            <div class="col-md-3 d-flex align-items-end gap-2">
-                <button class="btn btn-primary">Lọc</button>
-                <a class="btn btn-light" href="{{ route('backend.employees.index') }}">Bỏ lọc</a>
-            </div>
-        </form>
         <div class="d-flex justify-content-between align-items-center mb-2">
             <div>
                 <button type="button" class="btn btn-sm btn-primary d-none" id="btn-bulk-edit-manager">Cập nhật hàng loạt</button>
             </div>
         </div>
-        <div class="table-responsive">
-            <table class="table table-striped table-nowrap align-middle">
-                <thead class="table-light"><tr>
-                    <th style="width: 40px;">
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" id="checkAll">
-                        </div>
-                    </th>
-                    <th>STT</th><th>Mã nhân viên</th><th>Họ tên</th><th>Phòng ban</th><th>Chức vụ</th><th>Loại đánh giá</th><th>Người duyệt lần 1</th><th>Người duyệt lần 2</th><th>Trạng thái</th><th>Phép năm</th><th>Thao tác</th>
-                </tr></thead>
-                <tbody>
-                    @forelse($employees as $employee)
-                    <tr>
-                        <td>
-                            <div class="form-check">
-                                <input class="form-check-input employee-checkbox" type="checkbox" value="{{ $employee->id }}">
-                            </div>
-                        </td>
-                        <td>{{ $employees->firstItem() + $loop->index }}</td>
-                        <td>{{ $employee->employee_code }}</td>
-                        <td>{{ $employee->name }}</td>
-                        <td>
-                            <select class="form-select form-select-sm department-select fw-bold text-dark" data-id="{{ $employee->id }}">
-                                <option value="">----</option>
-                                @if($employee->department_id && !$departments->contains('id', $employee->department_id))
-                                    <option value="{{ $employee->department_id }}" selected>{{ $employee->department_name }} (Ngừng hoạt động)</option>
-                                @endif
-                                @foreach($departments as $department)
-                                    <option value="{{ $department->id }}" @selected($employee->department_id == $department->id)>{{ $department->name }}</option>
-                                @endforeach
-                            </select>
-                        </td>
-                        <td>
-                            <select class="form-select form-select-sm position-select fw-bold {{ $employee->position === 'director' ? 'text-danger' : ($employee->position === 'manager' ? 'text-primary' : ($employee->position === 'team_leader' ? 'text-info' : 'text-secondary')) }}" data-id="{{ $employee->id }}">
-                                @foreach(['employee'=>'Nhân viên','team_leader'=>'Trưởng nhóm','manager'=>'Trưởng phòng','director'=>'Giám đốc'] as $value=>$label)
-                                    <option value="{{ $value }}" class="text-body" @selected($employee->position === $value)>{{ $label }}</option>
-                                @endforeach
-                            </select>
-                        </td>
-                        <td>
-                            <select class="form-select form-select-sm evaluation-type-select fw-bold text-primary" data-id="{{ $employee->id }}">
-                                @foreach(\App\Models\EvaluationCriterion::getTargetTypes() as $value => $label)
-                                    <option value="{{ $value }}" @selected(($employee->evaluation_type ?? 'office') === $value)>{{ $label }}</option>
-                                @endforeach
-                            </select>
-                        </td>
-                        <td>
-                            <select class="form-select form-select-sm manager-select" data-id="{{ $employee->id }}">
-                                <option value="">----</option>
-                                @foreach($managers as $manager)
-                                    @if($manager->id != $employee->id && ($manager->department_id == $employee->department_id || $employee->manager_id == $manager->id))
-                                        <option value="{{ $manager->id }}" @selected($employee->manager_id == $manager->id)>{{ $manager->name }} ({{ $manager->employee_code }})</option>
-                                    @endif
-                                @endforeach
-                            </select>
-                        </td>
-                        <td>
-                            <select class="form-select form-select-sm hr-select" data-id="{{ $employee->id }}">
-                                <option value="">----</option>
-                                @foreach($hrs as $hr)
-                                    @if($hr->id != $employee->id && ($hr->department_id == $employee->department_id || $employee->manager_l2_id == $hr->id))
-                                        <option value="{{ $hr->id }}" @selected($employee->manager_l2_id == $hr->id)>{{ $hr->name }} ({{ $hr->employee_code }})</option>
-                                    @endif
-                                @endforeach
-                            </select>
-                        </td>
-                        <td>
-                            <select class="form-select form-select-sm status-select fw-bold {{ $employee->status === 'active' ? 'text-success' : ($employee->status === 'inactive' ? 'text-warning' : ($employee->status === 'probation' ? 'text-info' : 'text-danger')) }}" data-id="{{ $employee->id }}" data-old-value="{{ $employee->status }}">
-                                @foreach(['active'=>'Chính thức','probation'=>'Thử việc','inactive'=>'Công tác viên','resigned'=>'Nghỉ việc'] as $value=>$label)
-                                    <option value="{{ $value }}" class="text-body" @selected($employee->status === $value)>{{ $label }}</option>
-                                @endforeach
-                            </select>
-                        </td>
-                        <td>
-                            <input type="number" step="0.5" class="form-control form-control-sm annual-leave-input text-center" data-id="{{ $employee->id }}" value="{{ (float)$employee->annual_leave_balance }}" style="width: 70px;">
-                        </td>
-                        <td>
-                            <div class="d-flex gap-2">
-                                @if($employee->deleted_at)
-                                    <form action="{{ route('backend.employees.restore', $employee->id) }}" method="POST" class="d-inline-block">
-                                        @csrf
-                                        <button type="submit" class="btn btn-sm btn-soft-success"><i class="ri-refresh-line"></i> Khôi phục</button>
-                                    </form>
-                                @else
-                                    <a href="{{ route('backend.employees.edit', $employee->id) }}" class="btn btn-sm btn-soft-primary"><i class="ri-pencil-fill"></i> Sửa</a>
-                                    <form action="{{ route('backend.employees.destroy', $employee->id) }}" method="POST" class="d-inline-block delete-employee-form">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button type="submit" class="btn btn-sm btn-soft-danger"><i class="ri-delete-bin-fill"></i> Xóa</button>
-                                    </form>
-                                @endif
-                            </div>
-                        </td>
-                    </tr>
-                    @empty
-                    <tr><td colspan="11" class="text-center text-muted py-4">Không có nhân viên phù hợp. Bạn có thể tạo nhân viên khi nhập file chấm công.</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
+        <div id="employees-table-container">
+            @include('backend.employees._table')
         </div>
-        {{ $employees->links() }}
     </div>
 </div>
 
@@ -303,6 +207,7 @@
 <script type="text/javascript" src="https://cdn.jsdelivr.net/jquery/latest/jquery.min.js"></script>
 <script type="text/javascript" src="https://cdn.jsdelivr.net/momentjs/latest/moment.min.js"></script>
 <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/daterangepicker/daterangepicker.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script>
     document.addEventListener('DOMContentLoaded', function () {
         const toastMixin = Swal.mixin({
@@ -317,6 +222,19 @@
             }
         });
 
+        const btnBulk = document.getElementById('btn-bulk-edit-manager');
+
+        function toggleBulkBtn() {
+            if (!btnBulk) return;
+            const checkedCount = document.querySelectorAll('.employee-checkbox:checked').length;
+            if (checkedCount > 0) {
+                btnBulk.classList.remove('d-none');
+            } else {
+                btnBulk.classList.add('d-none');
+            }
+        }
+
+        function bindTableEvents() {
         document.querySelectorAll('.status-select').forEach(select => {
             select.addEventListener('change', function () {
                 const employeeId = this.dataset.id;
@@ -675,16 +593,6 @@
         // Bulk edit logic
         const checkAll = document.getElementById('checkAll');
         const checkboxes = document.querySelectorAll('.employee-checkbox');
-        const btnBulk = document.getElementById('btn-bulk-edit-manager');
-
-        function toggleBulkBtn() {
-            const checkedCount = document.querySelectorAll('.employee-checkbox:checked').length;
-            if (checkedCount > 0) {
-                btnBulk.classList.remove('d-none');
-            } else {
-                btnBulk.classList.add('d-none');
-            }
-        }
 
         if (checkAll) {
             checkAll.addEventListener('change', function() {
@@ -699,6 +607,31 @@
                 toggleBulkBtn();
             });
         });
+
+        document.querySelectorAll('.delete-employee-form').forEach(form => {
+            form.addEventListener('submit', function (e) {
+                e.preventDefault();
+                Swal.fire({
+                    title: 'Bạn có chắc chắn?',
+                    text: 'Bạn có chắc chắn muốn xóa nhân viên này? Dữ liệu không thể khôi phục!',
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonColor: '#d33',
+                    cancelButtonColor: '#3085d6',
+                    confirmButtonText: 'Đồng ý xóa',
+                    cancelButtonText: 'Hủy'
+                }).then((result) => {
+                    if (result.isConfirmed) {
+                        form.submit();
+                    }
+                });
+            });
+        });
+
+        toggleBulkBtn();
+        } // end bindTableEvents
+
+        bindTableEvents();
 
         if (btnBulk) {
             btnBulk.addEventListener('click', function() {
@@ -758,33 +691,144 @@
             });
         }
 
-        document.querySelectorAll('.delete-employee-form').forEach(form => {
-            form.addEventListener('submit', function (e) {
-                e.preventDefault();
-                Swal.fire({
-                    title: 'Bạn có chắc chắn?',
-                    text: 'Bạn có chắc chắn muốn xóa nhân viên này? Dữ liệu không thể khôi phục!',
-                    icon: 'warning',
-                    showCancelButton: true,
-                    confirmButtonColor: '#d33',
-                    cancelButtonColor: '#3085d6',
-                    confirmButtonText: 'Đồng ý xóa',
-                    cancelButtonText: 'Hủy'
-                }).then((result) => {
-                    if (result.isConfirmed) {
-                        form.submit();
+        // AJAX filter logic
+        const filterForm = document.getElementById('employees-filter-form');
+        const tableContainer = document.getElementById('employees-table-container');
+
+        if (filterForm && tableContainer) {
+            const searchInput = document.getElementById('employee-q');
+            const clearBtn = document.getElementById('employees-search-clear');
+            const resetBtn = document.getElementById('employees-filter-reset');
+            const departmentSelect = document.getElementById('employee-department');
+            const selectInputs = filterForm.querySelectorAll('select');
+
+            let debounceTimer = null;
+            let activeController = null;
+
+            function toggleClearButton() {
+                if (!clearBtn || !searchInput) return;
+                clearBtn.classList.toggle('d-none', searchInput.value.trim() === '');
+            }
+
+            function buildUrlFromForm() {
+                const params = new URLSearchParams();
+                const formData = new FormData(filterForm);
+                for (const [key, value] of formData.entries()) {
+                    if (String(value).trim() !== '') {
+                        params.append(key, value);
                     }
+                }
+                const query = params.toString();
+                return query ? (filterForm.action + '?' + query) : filterForm.action;
+            }
+
+            function fetchResults(url) {
+                if (activeController) {
+                    activeController.abort();
+                }
+                activeController = new AbortController();
+
+                tableContainer.style.opacity = '0.55';
+                tableContainer.style.pointerEvents = 'none';
+
+                fetch(url, {
+                    method: 'GET',
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'application/json'
+                    },
+                    signal: activeController.signal
+                })
+                .then(function (response) {
+                    if (!response.ok) {
+                        throw new Error('HTTP ' + response.status);
+                    }
+                    return response.json();
+                })
+                .then(function (data) {
+                    if (typeof data.table_html === 'string') {
+                        tableContainer.innerHTML = data.table_html;
+                        bindTableEvents();
+                    }
+                    window.history.replaceState({}, '', url);
+                })
+                .catch(function (err) {
+                    if (err.name !== 'AbortError') {
+                        window.location.href = url;
+                    }
+                })
+                .finally(function () {
+                    tableContainer.style.opacity = '';
+                    tableContainer.style.pointerEvents = '';
+                });
+            }
+
+            filterForm.addEventListener('submit', function (e) {
+                e.preventDefault();
+                clearTimeout(debounceTimer);
+                fetchResults(buildUrlFromForm());
+            });
+
+            if (searchInput) {
+                searchInput.addEventListener('input', function () {
+                    toggleClearButton();
+                    clearTimeout(debounceTimer);
+                    debounceTimer = setTimeout(function () {
+                        fetchResults(buildUrlFromForm());
+                    }, 350);
+                });
+            }
+
+            if (clearBtn && searchInput) {
+                clearBtn.addEventListener('click', function () {
+                    searchInput.value = '';
+                    toggleClearButton();
+                    clearTimeout(debounceTimer);
+                    fetchResults(buildUrlFromForm());
+                    searchInput.focus();
+                });
+            }
+
+            if (window.jQuery && $.fn.select2 && departmentSelect) {
+                $(departmentSelect).select2({
+                    width: '100%'
+                }).on('change', function () {
+                    clearTimeout(debounceTimer);
+                    fetchResults(buildUrlFromForm());
+                });
+            }
+
+            selectInputs.forEach(function (select) {
+                if (select === departmentSelect && window.jQuery && $.fn.select2) {
+                    return;
+                }
+                select.addEventListener('change', function () {
+                    clearTimeout(debounceTimer);
+                    fetchResults(buildUrlFromForm());
                 });
             });
-        });
-    });
-</script>
-<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
-<script>
-    $(document).ready(function() {
-        if ($.fn.select2) {
-            $('.select2').select2({ width: '100%' });
+
+            if (resetBtn) {
+                resetBtn.addEventListener('click', function () {
+                    clearTimeout(debounceTimer);
+                    if (searchInput) searchInput.value = '';
+                    selectInputs.forEach(function (select) {
+                        select.value = '';
+                    });
+                    if (window.jQuery && $.fn.select2 && departmentSelect) {
+                        $(departmentSelect).val('').trigger('change.select2');
+                    }
+                    toggleClearButton();
+                    fetchResults(buildUrlFromForm());
+                });
+            }
+
+            tableContainer.addEventListener('click', function (e) {
+                const pageLink = e.target.closest('.pagination a');
+                if (!pageLink || !pageLink.href) return;
+                e.preventDefault();
+                fetchResults(pageLink.href);
+            });
         }
     });
 </script>

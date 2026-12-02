@@ -4,111 +4,43 @@
 @section('content')
 
 <div class="card">
-    <div class="card-body">
-        <form method="get" class="row g-2 mb-3 align-items-end">
-            <div class="col-md-3">
-                <label for="attendance-q" class="form-label">Nhân viên</label>
-                <input id="attendance-q" name="q" class="form-control" placeholder="Mã hoặc tên nhân viên" value="{{ request('q') }}">
-            </div>
-            <div class="col-md-3">
-                <label for="attendance-department" class="form-label">Phòng ban</label>
-                <select id="attendance-department" class="form-select" name="department">
-                    <option value="">Tất cả phòng ban</option>
-                    @foreach($departments as $id => $department)
-                        <option value="{{ $id }}" @selected(request('department') == $id)>{{ $department }}</option>
-                    @endforeach
-                </select>
-            </div>
-            <div class="col-md-3">
-                <label for="attendance-date-range" class="form-label">Thời gian</label>
-                <input id="attendance-date-range" class="form-control" type="text" value="" placeholder="Chọn khoảng thời gian" autocomplete="off">
-            </div>
-            <input type="hidden" name="from" id="attendance-from" value="{{ $from }}">
-            <input type="hidden" name="to" id="attendance-to" value="{{ $to }}">
-            <div class="col-md-3 d-flex gap-2">
-                <button type="submit" class="btn btn-secondary w-100">Lọc dữ liệu</button>
-                <button type="submit" formaction="{{ route('backend.timesheet-export.export') }}" class="btn btn-success w-100 text-nowrap">
-                    <i class="ri-file-excel-2-line align-bottom me-1"></i> Xuất Excel
+    <div class="card-header">
+        <form id="timesheet-filter-form" method="get" action="{{ route('backend.timesheet-export.index') }}" class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <div class="position-relative" style="min-width: 200px;">
+                    <input id="attendance-q" name="q" class="form-control pe-4" placeholder="Tìm mã hoặc tên NV..." value="{{ request('q') }}" autocomplete="off">
+                    <button type="button" id="timesheet-search-clear" class="btn btn-link position-absolute end-0 top-50 translate-middle-y text-muted p-0 me-2 text-decoration-none {{ trim((string) request('q', '')) === '' ? 'd-none' : '' }}" aria-label="Xóa tìm kiếm">
+                        <i class="ri-close-line"></i>
+                    </button>
+                </div>
+
+                <div style="min-width: 195px;">
+                    <select id="attendance-department" class="form-select select2" name="department">
+                        <option value="">Tất cả phòng ban</option>
+                        @foreach($departments as $id => $department)
+                            <option value="{{ $id }}" @selected(request('department') == $id)>{{ $department }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div style="min-width: 215px;">
+                    <input id="attendance-date-range" class="form-control" type="text" value="" placeholder="Chọn khoảng thời gian" autocomplete="off">
+                </div>
+                <input type="hidden" name="from" id="attendance-from" value="{{ $from }}">
+                <input type="hidden" name="to" id="attendance-to" value="{{ $to }}">
+
+                <button type="button" id="timesheet-filter-reset" class="btn btn-soft-secondary text-nowrap" title="Làm mới">
+                    <i class="ri-refresh-line"></i>
                 </button>
             </div>
+
+            <button type="submit" id="btn-export-excel" formaction="{{ route('backend.timesheet-export.export') }}" class="btn btn-success text-nowrap ms-auto">
+                <i class="ri-file-excel-2-line align-bottom me-1"></i>Xuất Excel
+            </button>
         </form>
     </div>
-</div>
-
-<div class="card">
-    <div class="card-body">
-        <div class="table-responsive" style="max-height: 70vh;">
-            <table class="table table-bordered table-nowrap align-middle table-sm" style="font-size: 13px;">
-                <thead class="table-light" style="position: sticky; top: 0; z-index: 10;">
-                    <tr>
-                        <th rowspan="2" class="text-center align-middle" style="position: sticky; left: 0; background-color: #f3f6f9; z-index: 20;">Mã NV<br>DXMB</th>
-                        <th rowspan="2" class="text-center align-middle" style="position: sticky; left: 80px; background-color: #f3f6f9; z-index: 20;">HỌ TÊN</th>
-                        <th rowspan="2" class="text-center align-middle">PHÒNG BAN</th>
-                        <th rowspan="2" class="text-center align-middle">TÌNH<br>TRẠNG</th>
-                        <th rowspan="2" class="text-center align-middle">Ngày vào làm</th>
-                        <th rowspan="2" class="text-center align-middle">Ngày hết thử<br>việc</th>
-                        <th colspan="{{ count($dates) }}" class="text-center">THỨ/NGÀY</th>
-                        <th rowspan="2" class="text-center align-middle text-wrap" style="min-width: 80px">Tổng công<br>tính lương</th>
-                        <th rowspan="2" class="text-center align-middle text-wrap" style="min-width: 75px" title="Số lần đi trễ về sớm">S.lần<br>v.phạm</th>
-                        <th rowspan="2" class="text-center align-middle text-wrap" style="min-width: 75px" title="Số phút đi trễ về sớm">S.phút<br>v.phạm</th>
-                    </tr>
-                    <tr>
-                        @foreach($dates as $dateStr)
-                            @php
-                                $d = \Carbon\Carbon::parse($dateStr);
-                                $dayOfWeek = $d->dayOfWeek;
-                                $dayLabels = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
-                                $isSunday = $dayOfWeek == 0;
-                            @endphp
-                            <th class="text-center p-1 {{ $isSunday ? 'bg-primary text-white' : '' }}">
-                                <div class="mb-1 border-bottom border-light pb-1">{{ $d->format('d/m') }}</div>
-                                <div class="{{ $isSunday ? 'text-white' : 'text-primary' }} fw-bold">{{ $dayLabels[$dayOfWeek] }}</div>
-                            </th>
-                        @endforeach
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse($reportData as $emp)
-                        <tr>
-                            <td class="text-center fw-medium" style="position: sticky; left: 0; background-color: #fff; z-index: 1;">{{ $emp['employee_code'] }}</td>
-                            <td style="position: sticky; left: 80px; background-color: #fff; z-index: 1; min-width: 150px;">{{ $emp['name'] }}</td>
-                            <td>{{ $emp['department_name'] }}</td>
-                            <td class="text-center">
-                                @php
-                                    $statusMap = [
-                                        'active' => 'CT',
-                                        'probation' => 'HTV',
-                                        'collaborator' => 'CTV',
-                                        'ctv' => 'CTV',
-                                        'freelancer' => 'CTV'
-                                    ];
-                                @endphp
-                                {{ $statusMap[$emp['status']] ?? strtoupper($emp['status']) }}
-                            </td>
-                            <td class="text-center">{{ $emp['join_date'] }}</td>
-                            <td class="text-center">{{ $emp['probation_end'] }}</td>
-                            
-                            @foreach($dates as $dateStr)
-                                @php
-                                    $dayData = $emp['days'][$dateStr];
-                                @endphp
-                                <td class="text-center {{ $dayData['is_sunday'] ? 'bg-primary bg-opacity-10' : '' }} {{ $dayData['value'] === 'P' ? 'bg-warning bg-opacity-25' : '' }}">
-                                    {{ $dayData['value'] }}
-                                </td>
-                            @endforeach
-                            
-                            <td class="text-center fw-bold">{{ number_format($emp['total_hours'] / 8, 2, '.', '') }}</td>
-                            <td class="text-center {{ $emp['late_early_count'] > 0 ? 'text-danger fw-semibold' : '' }}">{{ $emp['late_early_count'] }}</td>
-                            <td class="text-center {{ $emp['late_early_minutes'] > 0 ? 'text-danger fw-semibold' : '' }}">{{ $emp['late_early_minutes'] }}</td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="{{ 9 + count($dates) }}" class="text-center text-muted py-4">Chưa có dữ liệu.</td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
+    <div class="card-body" id="timesheet-table-container">
+        @include('backend.timesheet_export._table')
     </div>
 </div>
 
@@ -116,7 +48,17 @@
 
 @push('styles')
 <link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/npm/daterangepicker/daterangepicker.css" />
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
 <style>
+    .select2-container .select2-selection--single {
+        height: 38px;
+        border: 1px solid #ced4da;
+        display: flex;
+        align-items: center;
+    }
+    .select2-container--default .select2-selection--single .select2-selection__arrow {
+        height: 36px;
+    }
     /* Make table headers look more like the Excel screenshot */
     .table-bordered th, .table-bordered td {
         border: 1px solid #dee2e6;
@@ -132,11 +74,81 @@
 <script type="text/javascript" src="https://cdn.jsdelivr.net/jquery/latest/jquery.min.js"></script>
 <script type="text/javascript" src="https://cdn.jsdelivr.net/momentjs/latest/moment.min.js"></script>
 <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/daterangepicker/daterangepicker.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script>
 $(function() {
+    var filterForm = document.getElementById('timesheet-filter-form');
+    var tableContainer = document.getElementById('timesheet-table-container');
+    var searchInput = document.getElementById('attendance-q');
+    var clearBtn = document.getElementById('timesheet-search-clear');
+    var resetBtn = document.getElementById('timesheet-filter-reset');
+    var departmentSelect = document.getElementById('attendance-department');
+    var defaultFrom = @json(now()->subMonthNoOverflow()->day(16)->format('Y-m-d'));
+    var defaultTo = @json(now()->day(15)->format('Y-m-d'));
+    var debounceTimer = null;
+    var activeController = null;
+
+    function toggleClearButton() {
+        if (!clearBtn || !searchInput) return;
+        clearBtn.classList.toggle('d-none', searchInput.value.trim() === '');
+    }
+
+    function buildUrlFromForm() {
+        var params = new URLSearchParams();
+        var formData = new FormData(filterForm);
+        for (var pair of formData.entries()) {
+            if (String(pair[1]).trim() !== '') {
+                params.append(pair[0], pair[1]);
+            }
+        }
+        var query = params.toString();
+        return query ? (filterForm.action + '?' + query) : filterForm.action;
+    }
+
+    function fetchResults(url) {
+        if (!tableContainer) return;
+        if (activeController) {
+            activeController.abort();
+        }
+        activeController = new AbortController();
+
+        tableContainer.style.opacity = '0.55';
+        tableContainer.style.pointerEvents = 'none';
+
+        fetch(url, {
+            method: 'GET',
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                'Accept': 'application/json'
+            },
+            signal: activeController.signal
+        })
+        .then(function(response) {
+            if (!response.ok) {
+                throw new Error('HTTP ' + response.status);
+            }
+            return response.json();
+        })
+        .then(function(data) {
+            if (typeof data.table_html === 'string') {
+                tableContainer.innerHTML = data.table_html;
+            }
+            window.history.replaceState({}, '', url);
+        })
+        .catch(function(err) {
+            if (err.name !== 'AbortError') {
+                window.location.href = url;
+            }
+        })
+        .finally(function() {
+            tableContainer.style.opacity = '';
+            tableContainer.style.pointerEvents = '';
+        });
+    }
+
     var startVal = $('#attendance-from').val();
     var endVal = $('#attendance-to').val();
-    
+
     var start = startVal ? moment(startVal) : null;
     var end = endVal ? moment(endVal) : null;
 
@@ -164,13 +176,83 @@ $(function() {
         $(this).val(picker.startDate.format('DD/MM/YYYY') + ' - ' + picker.endDate.format('DD/MM/YYYY'));
         $('#attendance-from').val(picker.startDate.format('YYYY-MM-DD'));
         $('#attendance-to').val(picker.endDate.format('YYYY-MM-DD'));
+        if (filterForm) fetchResults(buildUrlFromForm());
     });
 
     $('#attendance-date-range').on('cancel.daterangepicker', function(ev, picker) {
         $(this).val('');
         $('#attendance-from').val('');
         $('#attendance-to').val('');
+        if (filterForm) fetchResults(buildUrlFromForm());
     });
+
+    if (filterForm) {
+        filterForm.addEventListener('submit', function(e) {
+            if (e.submitter && e.submitter.id === 'btn-export-excel') {
+                return;
+            }
+            e.preventDefault();
+            clearTimeout(debounceTimer);
+            fetchResults(buildUrlFromForm());
+        });
+
+        if (searchInput) {
+            searchInput.addEventListener('input', function() {
+                toggleClearButton();
+                clearTimeout(debounceTimer);
+                debounceTimer = setTimeout(function() {
+                    fetchResults(buildUrlFromForm());
+                }, 350);
+            });
+        }
+
+        if (clearBtn && searchInput) {
+            clearBtn.addEventListener('click', function() {
+                searchInput.value = '';
+                toggleClearButton();
+                clearTimeout(debounceTimer);
+                fetchResults(buildUrlFromForm());
+                searchInput.focus();
+            });
+        }
+
+        if ($.fn.select2 && departmentSelect) {
+            $(departmentSelect).select2({
+                width: '100%'
+            }).on('change', function() {
+                clearTimeout(debounceTimer);
+                fetchResults(buildUrlFromForm());
+            });
+        } else if (departmentSelect) {
+            departmentSelect.addEventListener('change', function() {
+                clearTimeout(debounceTimer);
+                fetchResults(buildUrlFromForm());
+            });
+        }
+
+        if (resetBtn) {
+            resetBtn.addEventListener('click', function() {
+                clearTimeout(debounceTimer);
+                if (searchInput) searchInput.value = '';
+                if (departmentSelect) departmentSelect.value = '';
+                if ($.fn.select2 && departmentSelect) {
+                    $(departmentSelect).val('').trigger('change.select2');
+                }
+                $('#attendance-from').val(defaultFrom);
+                $('#attendance-to').val(defaultTo);
+                var dStart = moment(defaultFrom);
+                var dEnd = moment(defaultTo);
+                var drp = $('#attendance-date-range').data('daterangepicker');
+                if (drp) {
+                    drp.setStartDate(dStart);
+                    drp.setEndDate(dEnd);
+                }
+                $('#attendance-date-range').val(dStart.format('DD/MM/YYYY') + ' - ' + dEnd.format('DD/MM/YYYY'));
+                toggleClearButton();
+                fetchResults(filterForm.action);
+            });
+        }
+    }
 });
 </script>
 @endpush

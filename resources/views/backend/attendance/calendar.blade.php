@@ -6,7 +6,7 @@
 <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
 <style>
-.select2-container .select2-selection--single { height: 38px; border: 1px solid #ced4da; border-radius: 0.25rem; }
+.select2-container .select2-selection--single { height: 38px; border: 1px solid #ced4da; border-radius: 0.25rem; display: flex; align-items: center; }
 .select2-container--default .select2-selection--single .select2-selection__rendered { line-height: 36px; }
 .select2-container--default .select2-selection--single .select2-selection__arrow { height: 36px; }
 .attendance-calendar { min-width: 840px; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
@@ -135,27 +135,29 @@
 @if($errors->any())<div class="alert alert-danger">@foreach($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
 @if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
 @if(auth()->check() && auth()->user()->isAdmin())
-<div class="card"><div class="card-body">
-    <form action="{{ route('backend.calendar.index') }}" method="get" class="row g-3 align-items-end">
-        <div class="col-md-3">
-            <label for="calendar-department" class="form-label">Phòng ban</label>
-            <select id="calendar-department" name="department_id" class="form-select">
+<div class="card"><div class="card-body py-3">
+    <form id="calendar-filter-form" action="{{ route('backend.calendar.index') }}" method="get" class="d-flex flex-wrap align-items-center gap-2">
+        <div style="min-width: 210px;">
+            <select id="calendar-department" name="department_id" class="form-select select2">
                 <option value="">Tất cả phòng ban</option>
                 @foreach($departments as $department)
                 <option value="{{ $department->id }}" @selected((string) $departmentId === (string) $department->id)>{{ $department->name }}</option>
                 @endforeach
             </select>
         </div>
-        <div class="col-md-4">
-            <label for="calendar-employee" class="form-label">Nhân viên</label>
+        <div style="min-width: 260px;">
             <select id="calendar-employee" name="employee_id" class="form-select" @disabled(!$employee)>
                 @forelse($employees as $person)
                 <option value="{{ $person->id }}" @selected($employee && $person->id === $employee->id)>{{ $person->employee_code }} — {{ $person->name }}</option>
                 @empty<option>Chưa có nhân viên</option>@endforelse
             </select>
         </div>
-        <div class="col-md-3"><label for="calendar-month" class="form-label">Tháng theo dõi</label><input id="calendar-month" class="form-control" type="month" name="month" value="{{ $month->format('Y-m') }}" min="1900-01" max="2199-12" required></div>
-        <div class="col-md-2"><button class="btn btn-primary" @disabled(!$employee)>Xem lịch</button></div>
+        <div>
+            <input id="calendar-month" class="form-control" style="width: auto; min-width: 170px;" type="month" name="month" value="{{ $month->format('Y-m') }}" min="1900-01" max="2199-12" required>
+        </div>
+        <a href="{{ route('backend.calendar.index') }}" class="btn btn-soft-secondary text-nowrap" title="Làm mới">
+            <i class="ri-refresh-line"></i>
+        </a>
     </form>
 </div></div>
 @endif
@@ -842,13 +844,17 @@
 <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/vn.js"></script>
 <script>
 $(document).ready(function() {
+    $('#calendar-department').select2({
+        width: '100%'
+    });
+
     $('#calendar-employee').select2({
         placeholder: "Chọn nhân viên...",
         allowClear: false,
         width: '100%'
     });
     
-    // Auto-submit form when employee changes
+    // Auto-submit form when filters change
     $('#calendar-employee').on('change', function() {
         if($(this).val()) {
             $(this).closest('form').submit();
@@ -856,6 +862,9 @@ $(document).ready(function() {
     });
     $('#calendar-department').on('change', function() {
         $('#calendar-employee').val('');
+        $(this).closest('form').submit();
+    });
+    $('#calendar-month').on('change', function() {
         $(this).closest('form').submit();
     });
 
