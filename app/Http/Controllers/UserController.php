@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Department;
 use App\Models\User;
 use App\Models\Employee;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
@@ -14,28 +16,57 @@ use Illuminate\View\View;
 
 class UserController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request): View|JsonResponse
     {
-        $search = $request->input('search');
+        $search = trim((string) $request->input('search', ''));
+        $departmentId = $request->input('department_id');
+        $permission = $request->input('permission');
+        $status = $request->input('status');
 
         $users = User::query()
             ->with(['employee', 'employee.department'])
-            ->when($search, function ($query) use ($search) {
-                $query->where(function($q) use ($search) {
+            ->when($search !== '', function ($query) use ($search) {
+                $query->where(function ($q) use ($search) {
                     $q->where('name', 'like', "%{$search}%")
                       ->orWhere('email', 'like', "%{$search}%")
                       ->orWhere('phone', 'like', "%{$search}%")
-                      ->orWhereHas('employee', function($q2) use ($search) {
+                      ->orWhereHas('employee', function ($q2) use ($search) {
                           $q2->where('employee_code', 'like', "%{$search}%")
                              ->orWhere('name', 'like', "%{$search}%");
                       });
                 });
             })
+            ->when($departmentId !== null && $departmentId !== '', function ($query) use ($departmentId) {
+                $query->whereHas('employee', function ($q) use ($departmentId) {
+                    $q->where('department_id', $departmentId);
+                });
+            })
+            ->when($permission !== null && $permission !== '', function ($query) use ($permission) {
+                $query->where('permission', (int) $permission);
+            })
+            ->when($status !== null && $status !== '', function ($query) use ($status) {
+                $query->where('is_active', (int) $status === 1);
+            })
             ->latest()
             ->paginate(10)
             ->withQueryString();
 
-        return view('backend.users.index', compact('users', 'search'));
+        if ($request->ajax()) {
+            return response()->json([
+                'table_html' => view('backend.users._table', compact('users'))->render(),
+            ]);
+        }
+
+        $departments = Department::orderBy('name')->pluck('name', 'id');
+
+        return view('backend.users.index', compact(
+            'users',
+            'search',
+            'departments',
+            'departmentId',
+            'permission',
+            'status'
+        ));
     }
 
     public function create(): View

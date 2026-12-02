@@ -6,83 +6,158 @@
 
 @section('content')
     <div class="card">
-        <div class="card-header d-flex align-items-center justify-content-between">
+        <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
             <h4 class="card-title mb-0">Danh sach user</h4>
-            
-            <div class="d-flex gap-2">
-                <form action="{{ route('backend.users.index') }}" method="GET" class="d-flex position-relative">
-                    <input type="text" name="search" class="form-control" placeholder="Tìm kiếm user..." value="{{ $search ?? '' }}">
-                    @if(isset($search) && $search != '')
-                        <a href="{{ route('backend.users.index') }}" class="position-absolute end-0 top-50 translate-middle-y text-muted me-2 text-decoration-none">
+
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <form id="users-filter-form" action="{{ route('backend.users.index') }}" method="GET" class="d-flex flex-wrap align-items-center gap-2">
+                    <select name="department_id" class="form-select" style="width: auto; min-width: 170px;">
+                        <option value="">Tất cả phòng ban</option>
+                        @foreach($departments as $id => $departmentName)
+                            <option value="{{ $id }}" @selected((string) ($departmentId ?? '') === (string) $id)>{{ $departmentName }}</option>
+                        @endforeach
+                    </select>
+
+                    <select name="permission" class="form-select" style="width: auto; min-width: 145px;">
+                        <option value="">Tất cả quyền</option>
+                        <option value="1" @selected((string) ($permission ?? '') === '1')>Super Admin</option>
+                        <option value="2" @selected((string) ($permission ?? '') === '2')>Admin</option>
+                        <option value="3" @selected((string) ($permission ?? '') === '3')>User</option>
+                    </select>
+
+                    <select name="status" class="form-select" style="width: auto; min-width: 155px;">
+                        <option value="">Tất cả trạng thái</option>
+                        <option value="1" @selected((string) ($status ?? '') === '1')>Hoạt động</option>
+                        <option value="0" @selected((string) ($status ?? '') === '0')>Ngưng hoạt động</option>
+                    </select>
+
+                    <div class="position-relative" style="min-width: 210px;">
+                        <input type="text" id="users-search-input" name="search" class="form-control pe-4" placeholder="Tìm kiếm user..." value="{{ $search ?? '' }}" autocomplete="off">
+                        <button type="button" id="users-search-clear" class="btn btn-link position-absolute end-0 top-50 translate-middle-y text-muted p-0 me-2 text-decoration-none {{ ($search ?? '') === '' ? 'd-none' : '' }}" aria-label="Xóa tìm kiếm">
                             <i class="ri-close-line"></i>
-                        </a>
-                    @endif
+                        </button>
+                    </div>
                 </form>
+
                 <a href="{{ route('backend.users.create') }}" class="btn btn-primary text-nowrap">Them user</a>
             </div>
         </div>
-        <div class="card-body">
-            <div class="table-responsive">
-                <table class="table table-nowrap align-middle mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th>ID</th>
-                            <th>Mã NV</th>
-                            <th>Tên NV</th>
-                            <th>Phòng ban</th>
-                            <th>Ten User</th>
-                            <th>Chuc danh</th>
-                            <th>So dien thoai</th>
-                            <th>Email</th>
-                            <th>Quyen</th>
-                            <th>Ngay tao</th>
-                            <th>Trang thai</th>
-                            <th class="text-end">Thao tac</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @forelse ($users as $user)
-                            <tr>
-                                <td>{{ $user->id }}</td>
-                                <td>{{ $user->employee ? $user->employee->employee_code : '' }}</td>
-                                <td>{{ $user->employee ? $user->employee->name : '' }}</td>
-                                <td>{{ $user->employee && $user->employee->department ? $user->employee->department->name : '' }}</td>
-                                <td>{{ $user->name }}</td>
-                                <td>{{ $user->job_title }}</td>
-                                <td>{{ $user->phone }}</td>
-                                <td>{{ $user->email }}</td>
-                                <td><span class="badge bg-secondary">{{ $user->permission_label }}</span></td>
-                                <td>{{ $user->created_at ? $user->created_at->format('d/m/Y H:i') : '' }}</td>
-                                <td>
-                                    <form action="{{ route('backend.users.toggle-active', $user) }}" method="POST" class="d-inline">
-                                        @csrf
-                                        @method('PATCH')
-                                        <div class="form-check form-switch">
-                                            <input class="form-check-input" type="checkbox" role="switch" onchange="this.form.submit()" {{ $user->is_active ? 'checked' : '' }} {{ auth()->id() === $user->id ? 'disabled' : '' }}>
-                                        </div>
-                                    </form>
-                                </td>
-                                <td class="text-end">
-                                    <a href="{{ route('backend.users.edit', $user) }}" class="btn btn-sm btn-soft-warning">Sua</a>
-                                    <form action="{{ route('backend.users.destroy', $user) }}" method="POST" class="d-inline" data-confirm-delete data-confirm-message="Ban co chac muon xoa user nay?">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button type="submit" class="btn btn-sm btn-soft-danger">Xoa</button>
-                                    </form>
-                                </td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="12" class="text-center text-muted py-4">Chua co user nao.</td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
-
-            <div class="mt-3">
-                {{ $users->links('pagination::bootstrap-4') }}
-            </div>
+        <div class="card-body" id="users-table-container">
+            @include('backend.users._table')
         </div>
     </div>
 @endsection
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const form = document.getElementById('users-filter-form');
+    const tableContainer = document.getElementById('users-table-container');
+    if (!form || !tableContainer) return;
+
+    const searchInput = document.getElementById('users-search-input');
+    const clearBtn = document.getElementById('users-search-clear');
+    const selectInputs = form.querySelectorAll('select');
+
+    let debounceTimer = null;
+    let activeController = null;
+
+    function toggleClearButton() {
+        if (!clearBtn || !searchInput) return;
+        clearBtn.classList.toggle('d-none', searchInput.value.trim() === '');
+    }
+
+    function buildUrlFromForm() {
+        const params = new URLSearchParams();
+        const formData = new FormData(form);
+        for (const [key, value] of formData.entries()) {
+            if (String(value).trim() !== '') {
+                params.append(key, value);
+            }
+        }
+        const query = params.toString();
+        return query ? (form.action + '?' + query) : form.action;
+    }
+
+    function fetchResults(url) {
+        if (activeController) {
+            activeController.abort();
+        }
+        activeController = new AbortController();
+
+        tableContainer.style.opacity = '0.55';
+        tableContainer.style.pointerEvents = 'none';
+
+        fetch(url, {
+            method: 'GET',
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                'Accept': 'application/json'
+            },
+            signal: activeController.signal
+        })
+        .then(function (response) {
+            if (!response.ok) {
+                throw new Error('HTTP ' + response.status);
+            }
+            return response.json();
+        })
+        .then(function (data) {
+            if (typeof data.table_html === 'string') {
+                tableContainer.innerHTML = data.table_html;
+            }
+            window.history.replaceState({}, '', url);
+        })
+        .catch(function (err) {
+            if (err.name !== 'AbortError') {
+                window.location.href = url;
+            }
+        })
+        .finally(function () {
+            tableContainer.style.opacity = '';
+            tableContainer.style.pointerEvents = '';
+        });
+    }
+
+    form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        clearTimeout(debounceTimer);
+        fetchResults(buildUrlFromForm());
+    });
+
+    if (searchInput) {
+        searchInput.addEventListener('input', function () {
+            toggleClearButton();
+            clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(function () {
+                fetchResults(buildUrlFromForm());
+            }, 350);
+        });
+    }
+
+    if (clearBtn && searchInput) {
+        clearBtn.addEventListener('click', function () {
+            searchInput.value = '';
+            toggleClearButton();
+            clearTimeout(debounceTimer);
+            fetchResults(buildUrlFromForm());
+            searchInput.focus();
+        });
+    }
+
+    selectInputs.forEach(function (select) {
+        select.addEventListener('change', function () {
+            clearTimeout(debounceTimer);
+            fetchResults(buildUrlFromForm());
+        });
+    });
+
+    tableContainer.addEventListener('click', function (e) {
+        const pageLink = e.target.closest('.pagination a');
+        if (!pageLink || !pageLink.href) return;
+        e.preventDefault();
+        fetchResults(pageLink.href);
+    });
+});
+</script>
+@endpush
