@@ -7,10 +7,17 @@
 @section('content')
     <div class="card">
         <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
-            <h4 class="card-title mb-0">Danh sach user</h4>
+            <div class="d-flex flex-wrap align-items-center gap-3">
+                <h4 class="card-title mb-0">Danh sach user</h4>
 
-            <div class="d-flex flex-wrap align-items-center gap-2">
                 <form id="users-filter-form" action="{{ route('backend.users.index') }}" method="GET" class="d-flex flex-wrap align-items-center gap-2">
+                    <div class="position-relative" style="min-width: 210px;">
+                        <input type="text" id="users-search-input" name="search" class="form-control pe-4" placeholder="Tìm kiếm user..." value="{{ $search ?? '' }}" autocomplete="off">
+                        <button type="button" id="users-search-clear" class="btn btn-link position-absolute end-0 top-50 translate-middle-y text-muted p-0 me-2 text-decoration-none {{ ($search ?? '') === '' ? 'd-none' : '' }}" aria-label="Xóa tìm kiếm">
+                            <i class="ri-close-line"></i>
+                        </button>
+                    </div>
+
                     <select name="department_id" class="form-select" style="width: auto; min-width: 170px;">
                         <option value="">Tất cả phòng ban</option>
                         @foreach($departments as $id => $departmentName)
@@ -30,17 +37,10 @@
                         <option value="1" @selected((string) ($status ?? '') === '1')>Hoạt động</option>
                         <option value="0" @selected((string) ($status ?? '') === '0')>Ngưng hoạt động</option>
                     </select>
-
-                    <div class="position-relative" style="min-width: 210px;">
-                        <input type="text" id="users-search-input" name="search" class="form-control pe-4" placeholder="Tìm kiếm user..." value="{{ $search ?? '' }}" autocomplete="off">
-                        <button type="button" id="users-search-clear" class="btn btn-link position-absolute end-0 top-50 translate-middle-y text-muted p-0 me-2 text-decoration-none {{ ($search ?? '') === '' ? 'd-none' : '' }}" aria-label="Xóa tìm kiếm">
-                            <i class="ri-close-line"></i>
-                        </button>
-                    </div>
                 </form>
-
-                <a href="{{ route('backend.users.create') }}" class="btn btn-primary text-nowrap">Them user</a>
             </div>
+
+            <a href="{{ route('backend.users.create') }}" class="btn btn-primary text-nowrap ms-auto">Them user</a>
         </div>
         <div class="card-body" id="users-table-container">
             @include('backend.users._table')
