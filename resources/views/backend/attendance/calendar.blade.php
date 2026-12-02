@@ -5,10 +5,12 @@
 @push('styles')
 <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/plugins/monthSelect/style.css">
 <style>
 .select2-container .select2-selection--single { height: 38px; border: 1px solid #ced4da; border-radius: 0.25rem; display: flex; align-items: center; }
 .select2-container--default .select2-selection--single .select2-selection__rendered { line-height: 36px; }
 .select2-container--default .select2-selection--single .select2-selection__arrow { height: 36px; }
+.select2-results__option { white-space: nowrap; }
 .attendance-calendar { min-width: 840px; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
 .attendance-calendar .weekday { text-align: center; font-weight: 600; padding: 10px 4px; color: #495057; }
 .attendance-day { padding: 12px; border: 1px solid #dfe3e8; border-radius: 8px; background: #fff; color: #344054; position: relative; transition: box-shadow 0.2s ease, border-color 0.2s ease; }
@@ -145,15 +147,16 @@
                 @endforeach
             </select>
         </div>
-        <div style="min-width: 260px;">
+        <div style="min-width: 320px;">
             <select id="calendar-employee" name="employee_id" class="form-select" @disabled(!$employee)>
                 @forelse($employees as $person)
                 <option value="{{ $person->id }}" @selected($employee && $person->id === $employee->id)>{{ $person->employee_code }} — {{ $person->name }}</option>
                 @empty<option>Chưa có nhân viên</option>@endforelse
             </select>
         </div>
-        <div>
-            <input id="calendar-month" class="form-control" style="width: auto; min-width: 170px;" type="month" name="month" value="{{ $month->format('Y-m') }}" min="1900-01" max="2199-12" required>
+        <div class="input-group" style="width: auto; min-width: 170px;">
+            <span class="input-group-text bg-white"><i class="ri-calendar-line"></i></span>
+            <input id="calendar-month" class="form-control bg-white" type="text" name="month" value="{{ $month->format('Y-m') }}" placeholder="Chọn tháng..." autocomplete="off" readonly required>
         </div>
         <a href="{{ route('backend.calendar.index') }}" class="btn btn-soft-secondary text-nowrap" title="Làm mới">
             <i class="ri-refresh-line"></i>
@@ -842,6 +845,7 @@
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
 <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/vn.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/plugins/monthSelect/index.js"></script>
 <script>
 $(document).ready(function() {
     $('#calendar-department').select2({
@@ -851,8 +855,35 @@ $(document).ready(function() {
     $('#calendar-employee').select2({
         placeholder: "Chọn nhân viên...",
         allowClear: false,
-        width: '100%'
+        width: '100%',
+        dropdownAutoWidth: true
     });
+
+    if (typeof flatpickr !== 'undefined' && typeof monthSelectPlugin !== 'undefined') {
+        flatpickr('#calendar-month', {
+            locale: 'vn',
+            defaultDate: '{{ $month->format('Y-m') }}',
+            minDate: '1900-01',
+            maxDate: '2199-12',
+            disableMobile: true,
+            plugins: [
+                new monthSelectPlugin({
+                    shorthand: true,
+                    dateFormat: 'Y-m',
+                    altFormat: 'm/Y'
+                })
+            ],
+            altInput: true,
+            altInputClass: 'form-control bg-white',
+            onChange: function() {
+                $('#calendar-filter-form').submit();
+            }
+        });
+    } else {
+        $('#calendar-month').on('change', function() {
+            $(this).closest('form').submit();
+        });
+    }
     
     // Auto-submit form when filters change
     $('#calendar-employee').on('change', function() {
@@ -862,9 +893,6 @@ $(document).ready(function() {
     });
     $('#calendar-department').on('change', function() {
         $('#calendar-employee').val('');
-        $(this).closest('form').submit();
-    });
-    $('#calendar-month').on('change', function() {
         $(this).closest('form').submit();
     });
 

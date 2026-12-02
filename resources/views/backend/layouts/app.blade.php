@@ -16,6 +16,11 @@
     <link href="{{ asset('admin-assets/css/backend-admin.css') }}" rel="stylesheet" type="text/css" />
     <link href="{{ asset('admin-assets/css/my-custom.css') }}" rel="stylesheet" type="text/css" />
     @stack('styles')
+    <style>
+        .select2-results__option {
+            white-space: nowrap;
+        }
+    </style>
 </head>
 <body>
     <div id="layout-wrapper">
@@ -276,5 +281,31 @@
     <script src="{{ asset('admin-assets/js/app.js') }}"></script>
     <script src="{{ asset('admin-assets/js/backend-admin.js') }}"></script>
     @stack('scripts')
+    <script>
+        (function () {
+            function bindGlobalSelect2Behavior() {
+                if (!window.jQuery || !window.jQuery.fn || !window.jQuery.fn.select2) {
+                    return;
+                }
+                window.jQuery(document).off('select2:open.globalSelect2').on('select2:open.globalSelect2', function () {
+                    setTimeout(function () {
+                        var searchField = document.querySelector('.select2-container--open .select2-search__field');
+                        if (searchField) {
+                            if (!searchField.getAttribute('placeholder')) {
+                                searchField.setAttribute('placeholder', 'Nhập từ khóa tìm kiếm...');
+                            }
+                            searchField.focus();
+                        }
+                    }, 0);
+                });
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', bindGlobalSelect2Behavior);
+            } else {
+                bindGlobalSelect2Behavior();
+            }
+        })();
+    </script>
 </body>
 </html>
