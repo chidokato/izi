@@ -11,10 +11,21 @@ use Illuminate\Support\Str;
 
 class SsoClientController extends Controller
 {
-    public function redirectToPortal()
+    public function portalUrl(string $path = ''): string
     {
         $portal = rtrim((string) env('SSO_PORTAL_URL', 'https://indochinerealestate.vn'), '/');
-        return redirect()->away($portal . '/sso/login?app=izi');
+
+        return $portal . $path;
+    }
+
+    public function redirectToPortal()
+    {
+        return redirect()->away($this->portalUrl('/sso/login?app=izi'));
+    }
+
+    public function redirectToPortalLogout()
+    {
+        return redirect()->away($this->portalUrl('/sso/logout'));
     }
 
     public function callback(Request $request)

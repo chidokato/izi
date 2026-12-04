@@ -11,8 +11,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', [AdminController::class, 'login'])->name('login');
 Route::redirect('/login', '/');
-// Tạm ẩn đăng nhập tập trung SSO
-// Route::get('/sso/callback', [\App\Http\Controllers\SsoClientController::class, 'callback'])->name('sso.callback');
+Route::get('/sso/callback', [\App\Http\Controllers\SsoClientController::class, 'callback'])->name('sso.callback');
 Route::get('/run-sync-employees', function () {
     $employees = \App\Models\Employee::doesntHave('user')->get();
     $count = 0;

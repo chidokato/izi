@@ -16,42 +16,9 @@
                 <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
                     <div class="d-flex align-items-center flex-wrap gap-3">
                         <h5 class="card-title mb-0 fs-15">Danh sách phiếu</h5>
-                        <ul class="nav nav-tabs nav-tabs-custom border-bottom-0" role="tablist">
-                            @if($canViewMineTab)
-                            <li class="nav-item">
-                                <a class="nav-link fw-semibold {{ $currentStatus === 'mine' ? 'active' : '' }}" href="{{ route('backend.attendance-requests.index', array_merge(request()->except('page'), ['status' => 'mine'])) }}">
-                                    Phiếu của tôi <span class="badge {{ $currentStatus === 'mine' ? 'bg-primary' : 'bg-light text-muted' }} rounded-pill align-middle ms-1">{{ $counts['mine'] ?? 0 }}</span>
-                                </a>
-                            </li>
-                            @endif
-                            @if(($counts['waiting'] ?? 0) > 0)
-                            <li class="nav-item">
-                                <a class="nav-link fw-semibold {{ $currentStatus === 'waiting' ? 'active' : '' }}" href="{{ route('backend.attendance-requests.index', array_merge(request()->except('page'), ['status' => 'waiting'])) }}" title="Các phiếu đang chờ bạn duyệt">
-                                    Chờ duyệt <span class="badge {{ $currentStatus === 'waiting' ? 'bg-warning text-dark' : 'bg-warning-subtle text-warning' }} rounded-pill align-middle ms-1">{{ $counts['waiting'] ?? 0 }}</span>
-                                </a>
-                            </li>
-                            @endif
-                            <li class="nav-item">
-                                <a class="nav-link fw-semibold {{ $currentStatus === 'pending' ? 'active' : '' }}" href="{{ route('backend.attendance-requests.index', array_merge(request()->except('page'), ['status' => 'pending'])) }}">
-                                    Chưa duyệt <span class="badge {{ $currentStatus === 'pending' ? 'bg-warning text-dark' : 'bg-warning-subtle text-warning' }} rounded-pill align-middle ms-1">{{ $counts['pending'] ?? 0 }}</span>
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link fw-semibold {{ $currentStatus === 'approved' ? 'active' : '' }}" href="{{ route('backend.attendance-requests.index', array_merge(request()->except('page'), ['status' => 'approved'])) }}">
-                                    Đã duyệt <span class="badge {{ $currentStatus === 'approved' ? 'bg-success' : 'bg-success-subtle text-success' }} rounded-pill align-middle ms-1">{{ $counts['approved'] ?? 0 }}</span>
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link fw-semibold {{ $currentStatus === 'rejected' ? 'active' : '' }}" href="{{ route('backend.attendance-requests.index', array_merge(request()->except('page'), ['status' => 'rejected'])) }}">
-                                    Từ chối <span class="badge {{ $currentStatus === 'rejected' ? 'bg-danger' : 'bg-danger-subtle text-danger' }} rounded-pill align-middle ms-1">{{ $counts['rejected'] ?? 0 }}</span>
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link fw-semibold {{ $currentStatus === 'all' ? 'active' : '' }}" href="{{ route('backend.attendance-requests.index', array_merge(request()->except('page'), ['status' => 'all'])) }}">
-                                    Tất cả <span class="badge {{ $currentStatus === 'all' ? 'bg-primary' : 'bg-light text-muted' }} rounded-pill align-middle ms-1">{{ $counts['all'] ?? 0 }}</span>
-                                </a>
-                            </li>
-                        </ul>
+                        <div id="attendance-requests-tabs-container">
+                            @include('backend.attendance_requests._tabs')
+                        </div>
                     </div>
                     <div class="flex-shrink-0 d-flex gap-2 mb-2">
                         @if(isset($canBulkApprove) && $canBulkApprove)
@@ -62,14 +29,12 @@
                 </div>
             </div>
             <div class="card-body border border-dashed border-end-0 border-start-0">
-                <form method="GET" action="{{ route('backend.attendance-requests.index') }}">
-                    <input type="hidden" name="status" value="{{ $currentStatus }}">
-                    <div class="row g-2">
-                        @if($canFilterDepartment)
-                        @endif
+                <form id="attendance-requests-filter-form" method="GET" action="{{ route('backend.attendance-requests.index') }}">
+                    <input type="hidden" id="attendance-requests-status-input" name="status" value="{{ $currentStatus }}">
+                    <div class="row g-2 align-items-center">
                         @if($canSearchEmployee)
                         <div class="col-xxl-3 col-md-3 col-sm-6">
-                            <input type="text" class="form-control" name="search_employee" placeholder="Nhập mã hoặc tên NV" value="{{ request('search_employee') }}">
+                            <input type="text" id="attendance-requests-search-input" class="form-control" name="search_employee" placeholder="Nhập mã hoặc tên NV" value="{{ request('search_employee') }}" autocomplete="off">
                         </div>
                         @endif
                         @if($canFilterDepartment)
@@ -91,215 +56,22 @@
                                 <option value="attendance_adjustment" {{ request('type') == 'attendance_adjustment' ? 'selected' : '' }}>Bổ sung công</option>
                             </select>
                         </div>
-                        <div class="col-xxl-3 col-md-2 col-sm-6">
+                        <div class="col-xxl-3 col-md-3 col-sm-6">
                             <div class="input-group">
-                                <input type="text" class="form-control date-range-picker" name="date" placeholder="Chọn ngày..." value="{{ request('date') }}">
+                                <input type="text" id="attendance-requests-date-input" class="form-control date-range-picker" name="date" placeholder="Chọn ngày..." value="{{ request('date') }}">
                                 <span class="input-group-text"><i class="ri-calendar-event-line"></i></span>
                             </div>
                         </div>
-                        <div class="col-xxl-2 col-md-2 col-sm-12">
-                            <div class="d-flex gap-2">
-                                <button type="submit" class="btn btn-primary flex-grow-1">
-                                    <i class="ri-search-line me-1 align-bottom"></i> Lọc
-                                </button>
-                                @if(request()->filled('search_employee') || request()->filled('department_id') || request()->filled('type') || request()->filled('date'))
-                                <a href="{{ route('backend.attendance-requests.index', ['status' => $currentStatus]) }}" class="btn btn-light" title="Xóa bộ lọc">
-                                    <i class="ri-refresh-line"></i>
-                                </a>
-                                @endif
-                            </div>
+                        <div class="col-auto">
+                            <button type="button" id="attendance-requests-filter-reset" class="btn btn-soft-secondary" title="Làm mới">
+                                <i class="ri-refresh-line"></i>
+                            </button>
                         </div>
                     </div>
                 </form>
             </div>
-            <div class="card-body">
-                <div class="table-responsive">
-                    <table class="table align-middle table-nowrap mb-0">
-                        <thead class="table-light">
-                            <tr>
-                                @if(isset($canBulkApprove) && $canBulkApprove)
-                                <th style="width: 40px;">
-                                    <div class="form-check">
-                                        <input class="form-check-input" type="checkbox" id="checkAll">
-                                    </div>
-                                </th>
-                                @endif
-                                <th>Nhân viên</th>
-                                <th>Phòng ban</th>
-                                <th>Loại</th>
-                                <th>Thời gian</th>
-                                <th>Lý do</th>
-                                <th>Ngày tạo</th>
-                                <th>Quản lý duyệt</th>
-                                <th>Quản lý L2</th>
-                                <th>NS duyệt</th>
-                                <th>Thao tác</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @forelse ($requests as $req)
-                                <tr>
-                                    @if(isset($canBulkApprove) && $canBulkApprove)
-                                    <td>
-                                        <div class="form-check">
-                                            <input class="form-check-input request-checkbox" type="checkbox" value="{{ $req->id }}">
-                                        </div>
-                                    </td>
-                                    @endif
-                                    <td>
-                                        <div class="fw-medium">{{ optional($req->employee)->name_with_position }}</div>
-                                        <small class="text-muted">{{ optional($req->employee)->employee_code }}</small>
-                                    </td>
-                                    <td>{{ optional(optional($req->employee)->department)->name ?? '-' }}</td>
-                                    <td>
-                                        @if($req->type == 'paid_leave') Nghỉ phép
-                                        @elseif($req->type == 'unpaid_leave') Không lương
-                                        @elseif($req->type == 'business_trip') Công tác
-                                        @elseif($req->type == 'attendance_adjustment') Bổ sung công
-                                        @elseif($req->type == 'overtime') Làm tăng ca
-                                        @else {{ $req->type }} @endif
-                                    </td>
-                                    <td>
-                                        @if($req->type == 'business_trip' || $req->type == 'overtime')
-                                            {{ $req->start_date->format('H:i d/m/Y') }} 
-                                            @if($req->start_date != $req->end_date)
-                                            <br> - {{ $req->end_date->format('H:i d/m/Y') }}
-                                            @endif
-                                        @elseif($req->type == 'attendance_adjustment')
-                                            {{ $req->start_date->format('d/m/Y') }}<br>
-                                            <small class="text-muted">Xác nhận công ra/vào: {{ $req->start_session == 'morning' ? 'Vào' : 'Ra' }}</small>
-                                        @else
-                                            {{ $req->start_date->format('d/m/Y') }} <small class="text-muted">({{ $req->start_session == 'full' ? 'Cả ngày' : ($req->start_session == 'morning' ? 'Sáng' : 'Chiều') }})</small>
-                                            @if($req->start_date->format('Y-m-d') != $req->end_date->format('Y-m-d') || $req->start_session != $req->end_session)
-                                            <br> - {{ $req->end_date->format('d/m/Y') }} <small class="text-muted">({{ $req->end_session == 'full' ? 'Cả ngày' : ($req->end_session == 'morning' ? 'Sáng' : 'Chiều') }})</small>
-                                            @endif
-                                        @endif
-                                    </td>
-                                    <td>
-                                        <div style="display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; word-break: break-word; min-width: 150px; max-width: 250px;" title="{{ $req->reason }}">{{ $req->reason }}</div>
-                                    </td>
-                                    <td>{{ $req->created_at->format('H:i d/m/Y') }}</td>
-                                    @php
-                                        $step1 = $req->requestApprovals->where('step', 1)->first();
-                                        $step2 = $req->requestApprovals->where('step', 2)->first();
-                                        $step3 = $req->requestApprovals->where('step', 3)->first();
-                                        
-                                        $canApproveStep1 = false;
-                                        if ($step1) {
-                                            if ($step1->approver_id == auth()->id() || auth()->user()->isAdmin() || optional($req->employee)->manager_id == auth()->user()->employee_id) {
-                                                $canApproveStep1 = true;
-                                            }
-                                        }
-                                        
-                                        $canApproveStep2 = false;
-                                        if ($step2) {
-                                            if ($step2->approver_id == auth()->id() || auth()->user()->isAdmin() || optional($req->employee)->manager_l2_id == auth()->user()->employee_id) {
-                                                $canApproveStep2 = true;
-                                            }
-                                        }
-
-                                        $canApproveStep3 = false;
-                                        if ($step3) {
-                                            if ($step3->approver_id == auth()->id() || auth()->user()->isAdmin() || optional(auth()->user()->employee)->level == 'HR') {
-                                                $canApproveStep3 = true;
-                                            }
-                                        }
-                                    @endphp
-                                    <td id="step1-container-{{ $req->id }}">
-                                        @if($step1)
-                                            @if($canApproveStep1)
-                                                <select class="form-select form-select-sm btn-quick-approve-select {{ $step1->status == 'approved' ? 'border-success text-success' : ($step1->status == 'rejected' ? 'border-danger text-danger' : 'border-warning text-warning') }}" data-id="{{ $req->id }}" data-step="1" style="font-weight: 600;">
-                                                    <option value="pending" class="text-warning" {{ $step1->status == 'pending' ? 'selected' : '' }}>Chờ duyệt</option>
-                                                    <option value="approved" class="text-success" {{ $step1->status == 'approved' ? 'selected' : '' }}>Đã duyệt</option>
-                                                    <option value="rejected" class="text-danger" {{ $step1->status == 'rejected' ? 'selected' : '' }}>Từ chối</option>
-                                                </select>
-                                            @else
-                                                @if($step1->status == 'approved') <span class="badge bg-success">Đã duyệt</span>
-                                                @elseif($step1->status == 'rejected') <span class="badge bg-danger">Từ chối</span>
-                                                @else <span class="badge bg-warning">Chờ duyệt</span> @endif
-                                            @endif
-                                        @else
-                                            <span class="text-muted">-</span>
-                                        @endif
-                                    </td>
-                                    <td id="step2-container-{{ $req->id }}">
-                                        @if($step2)
-                                            @if($canApproveStep2)
-                                                <select class="form-select form-select-sm btn-quick-approve-select {{ $step2->status == 'approved' ? 'border-success text-success' : ($step2->status == 'rejected' ? 'border-danger text-danger' : 'border-warning text-warning') }}" data-id="{{ $req->id }}" data-step="2" style="font-weight: 600;">
-                                                    <option value="pending" class="text-warning" {{ $step2->status == 'pending' ? 'selected' : '' }}>Chờ duyệt</option>
-                                                    <option value="approved" class="text-success" {{ $step2->status == 'approved' ? 'selected' : '' }}>Đã duyệt</option>
-                                                    <option value="rejected" class="text-danger" {{ $step2->status == 'rejected' ? 'selected' : '' }}>Từ chối</option>
-                                                </select>
-                                            @else
-                                                @if($step2->status == 'approved') <span class="badge bg-success">Đã duyệt</span>
-                                                @elseif($step2->status == 'rejected') <span class="badge bg-danger">Từ chối</span>
-                                                @else <span class="badge bg-warning">Chờ duyệt</span> @endif
-                                            @endif
-                                        @elseif(!optional($req->employee)->manager_l2_id)
-                                            <span class="text-muted">-</span>
-                                        @else
-                                            @if($req->status == 'rejected' && $req->current_approval_step < 2)
-                                                <span class="badge bg-danger">Từ chối</span>
-                                            @elseif($req->status == 'cancelled')
-                                                <span class="badge bg-secondary">Đã hủy</span>
-                                            @elseif($req->current_approval_step == 2)
-                                                <span class="badge bg-warning">Chờ duyệt</span>
-                                            @else
-                                                <span class="badge bg-light text-dark">Chờ bước trước</span>
-                                            @endif
-                                        @endif
-                                    </td>
-                                    <td id="step3-container-{{ $req->id }}">
-                                        @if($step3)
-                                            @if($canApproveStep3)
-                                                <select class="form-select form-select-sm btn-quick-approve-select {{ $step3->status == 'approved' ? 'border-success text-success' : ($step3->status == 'rejected' ? 'border-danger text-danger' : 'border-warning text-warning') }}" data-id="{{ $req->id }}" data-step="3" style="font-weight: 600;">
-                                                    <option value="pending" class="text-warning" {{ $step3->status == 'pending' ? 'selected' : '' }}>Chờ duyệt</option>
-                                                    <option value="approved" class="text-success" {{ $step3->status == 'approved' ? 'selected' : '' }}>Đã duyệt</option>
-                                                    <option value="rejected" class="text-danger" {{ $step3->status == 'rejected' ? 'selected' : '' }}>Từ chối</option>
-                                                </select>
-                                            @else
-                                                @if($step3->status == 'approved') <span class="badge bg-success">Đã duyệt</span>
-                                                @elseif($step3->status == 'rejected') <span class="badge bg-danger">Từ chối</span>
-                                                @else <span class="badge bg-warning">Chờ duyệt</span> @endif
-                                            @endif
-                                        @else
-                                            @if($req->status == 'rejected' && $req->current_approval_step < 3)
-                                                <span class="badge bg-danger">Từ chối</span>
-                                            @elseif($req->status == 'cancelled')
-                                                <span class="badge bg-secondary">Đã hủy</span>
-                                            @elseif($req->current_approval_step == 3)
-                                                <span class="badge bg-warning">Chờ duyệt</span>
-                                            @else
-                                                <span class="badge bg-light text-dark">Chờ bước trước</span>
-                                            @endif
-                                        @endif
-                                    </td>
-                                    <td>
-                                        <div class="d-flex gap-1 align-items-center" id="action-buttons-{{ $req->id }}">
-                                            <a href="{{ route('backend.attendance-requests.edit', $req->id) }}" class="btn btn-sm btn-info">Chi tiết</a>
-                                            @php
-                                                $hasAction = $req->requestApprovals->where('status', '!=', 'pending')->count() > 0;
-                                                $isOwnerOrAdmin = (auth()->user()->isAdmin() || auth()->user()->employee_id == $req->employee_id);
-                                            @endphp
-                                            @if($isOwnerOrAdmin)
-                                                <form action="{{ route('backend.attendance-requests.destroy', $req->id) }}" method="POST" class="d-inline-block form-delete-request">
-                                                    @csrf
-                                                    @method('DELETE')
-                                                    <button type="submit" class="btn btn-sm btn-danger" @if($hasAction) disabled title="Không thể xóa phiếu đã có người thao tác duyệt" @endif><i class="ri-delete-bin-line"></i></button>
-                                                </form>
-                                            @endif
-                                        </div>
-                                    </td>
-                                </tr>
-                            @empty
-                                <tr><td colspan="{{ (isset($canBulkApprove) && $canBulkApprove) ? 11 : 10 }}" class="text-center">Chưa có dữ liệu</td></tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-                <div class="mt-3">
-                    {{ $requests->links() }}
-                </div>
+            <div class="card-body" id="attendance-requests-table-container">
+                @include('backend.attendance_requests._table')
             </div>
         </div>
     </div>
@@ -322,98 +94,46 @@
 <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/vn.js"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    flatpickr(".date-range-picker", {
+    const filterForm = document.getElementById('attendance-requests-filter-form');
+    const tabsContainer = document.getElementById('attendance-requests-tabs-container');
+    const tableContainer = document.getElementById('attendance-requests-table-container');
+    const statusInput = document.getElementById('attendance-requests-status-input');
+    const searchInput = document.getElementById('attendance-requests-search-input');
+    const resetBtn = document.getElementById('attendance-requests-filter-reset');
+    const btnBulkApprove = document.getElementById('btn-bulk-approve');
+
+    let debounceTimer = null;
+    let activeController = null;
+
+    const datePicker = flatpickr(".date-range-picker", {
         mode: "range",
         dateFormat: "Y-m-d",
         altInput: true,
         altFormat: "d/m/Y",
         locale: "vn",
-        allowInput: true
-    });
-    document.querySelectorAll('.btn-quick-approve-select').forEach(function(select) {
-        // Save original value to revert if cancelled or failed
-        select.dataset.original = select.value;
-        
-        select.addEventListener('change', function(e) {
-            let id = this.getAttribute('data-id');
-            let status = this.value;
-            
-            this.disabled = true;
-
-            fetch('{{ url("admin/attendance-requests") }}/' + id, {
-                method: 'PUT',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-                },
-                body: JSON.stringify({
-                    status: status,
-                    step: this.getAttribute('data-step')
-                })
-            })
-            .then(response => response.json())
-            .then(data => {
-                this.disabled = false;
-                if(data.success) {
-                    // Update border and text colors based on new status
-                    this.classList.remove('border-success', 'text-success', 'border-danger', 'text-danger', 'border-warning', 'text-warning');
-                    if (status == 'approved') {
-                        this.classList.add('border-success', 'text-success');
-                    } else if (status == 'rejected') {
-                        this.classList.add('border-danger', 'text-danger');
-                    } else if (status == 'pending') {
-                        this.classList.add('border-warning', 'text-warning');
-                    }
-                    
-                    Swal.fire({
-                        toast: true,
-                        position: 'bottom-start',
-                        icon: 'success',
-                        title: data.message,
-                        showConfirmButton: false,
-                        timer: 1500
-                    });
-                    this.dataset.original = this.value;
-                } else {
-                    Swal.fire('Lỗi', 'Có lỗi xảy ra, vui lòng thử lại.', 'error');
-                    this.value = this.dataset.original; // Revert
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                Swal.fire('Lỗi', 'Lỗi kết nối.', 'error');
-                this.disabled = false;
-                this.value = this.dataset.original; // Revert
-            });
-        });
+        allowInput: true,
+        onChange: function(selectedDates, dateStr) {
+            if (selectedDates.length === 2 || dateStr === '') {
+                clearTimeout(debounceTimer);
+                fetchResults(buildUrlFromForm());
+            }
+        }
     });
 
-    document.querySelectorAll('.form-delete-request').forEach(function(form) {
-        form.addEventListener('submit', function(e) {
-            e.preventDefault();
-            Swal.fire({
-                title: 'Xóa phiếu?',
-                text: 'Bạn có chắc chắn muốn xóa phiếu này? Nếu phiếu đã duyệt, số phép năm (nếu có) sẽ được hoàn lại.',
-                icon: 'error',
-                showCancelButton: true,
-                confirmButtonColor: '#f06548',
-                cancelButtonColor: '#878a99',
-                confirmButtonText: 'Xóa',
-                cancelButtonText: 'Hủy'
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    form.submit();
-                }
-            });
-        });
-    });
-
-    const checkAll = document.getElementById('checkAll');
-    const requestCheckboxes = document.querySelectorAll('.request-checkbox');
-    const btnBulkApprove = document.getElementById('btn-bulk-approve');
+    function buildUrlFromForm() {
+        const params = new URLSearchParams();
+        const formData = new FormData(filterForm);
+        for (const [key, value] of formData.entries()) {
+            if (String(value).trim() !== '') {
+                params.append(key, value);
+            }
+        }
+        const query = params.toString();
+        return query ? (filterForm.action + '?' + query) : filterForm.action;
+    }
 
     function toggleBulkButton() {
+        if (!btnBulkApprove) return;
         const checkedCount = document.querySelectorAll('.request-checkbox:checked').length;
         if (checkedCount > 0) {
             btnBulkApprove.classList.remove('d-none');
@@ -422,19 +142,214 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
-    if (checkAll) {
-        checkAll.addEventListener('change', function() {
-            requestCheckboxes.forEach(cb => cb.checked = this.checked);
-            toggleBulkButton();
+    function bindTableEvents() {
+        document.querySelectorAll('.btn-quick-approve-select').forEach(function(select) {
+            select.dataset.original = select.value;
+
+            select.addEventListener('change', function() {
+                let id = this.getAttribute('data-id');
+                let status = this.value;
+
+                this.disabled = true;
+
+                fetch('{{ url("admin/attendance-requests") }}/' + id, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+                    },
+                    body: JSON.stringify({
+                        status: status,
+                        step: this.getAttribute('data-step')
+                    })
+                })
+                .then(response => response.json())
+                .then(data => {
+                    this.disabled = false;
+                    if (data.success) {
+                        this.classList.remove('border-success', 'text-success', 'border-danger', 'text-danger', 'border-warning', 'text-warning');
+                        if (status == 'approved') {
+                            this.classList.add('border-success', 'text-success');
+                        } else if (status == 'rejected') {
+                            this.classList.add('border-danger', 'text-danger');
+                        } else if (status == 'pending') {
+                            this.classList.add('border-warning', 'text-warning');
+                        }
+
+                        Swal.fire({
+                            toast: true,
+                            position: 'bottom-start',
+                            icon: 'success',
+                            title: data.message,
+                            showConfirmButton: false,
+                            timer: 1500
+                        });
+                        this.dataset.original = this.value;
+                    } else {
+                        Swal.fire('Lỗi', 'Có lỗi xảy ra, vui lòng thử lại.', 'error');
+                        this.value = this.dataset.original;
+                    }
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    Swal.fire('Lỗi', 'Lỗi kết nối.', 'error');
+                    this.disabled = false;
+                    this.value = this.dataset.original;
+                });
+            });
+        });
+
+        document.querySelectorAll('.form-delete-request').forEach(function(form) {
+            form.addEventListener('submit', function(e) {
+                e.preventDefault();
+                Swal.fire({
+                    title: 'Xóa phiếu?',
+                    text: 'Bạn có chắc chắn muốn xóa phiếu này? Nếu phiếu đã duyệt, số phép năm (nếu có) sẽ được hoàn lại.',
+                    icon: 'error',
+                    showCancelButton: true,
+                    confirmButtonColor: '#f06548',
+                    cancelButtonColor: '#878a99',
+                    confirmButtonText: 'Xóa',
+                    cancelButtonText: 'Hủy'
+                }).then((result) => {
+                    if (result.isConfirmed) {
+                        form.submit();
+                    }
+                });
+            });
+        });
+
+        const checkAll = document.getElementById('checkAll');
+        const requestCheckboxes = document.querySelectorAll('.request-checkbox');
+
+        if (checkAll) {
+            checkAll.addEventListener('change', function() {
+                requestCheckboxes.forEach(cb => cb.checked = this.checked);
+                toggleBulkButton();
+            });
+        }
+
+        requestCheckboxes.forEach(cb => {
+            cb.addEventListener('change', function() {
+                if (!this.checked && checkAll) checkAll.checked = false;
+                toggleBulkButton();
+            });
+        });
+
+        toggleBulkButton();
+    }
+
+    function fetchResults(url) {
+        if (!tableContainer) return;
+        if (activeController) {
+            activeController.abort();
+        }
+        activeController = new AbortController();
+
+        tableContainer.style.opacity = '0.55';
+        tableContainer.style.pointerEvents = 'none';
+
+        fetch(url, {
+            method: 'GET',
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                'Accept': 'application/json'
+            },
+            signal: activeController.signal
+        })
+        .then(function(response) {
+            if (!response.ok) {
+                throw new Error('HTTP ' + response.status);
+            }
+            return response.json();
+        })
+        .then(function(data) {
+            if (tabsContainer && typeof data.tabs_html === 'string') {
+                tabsContainer.innerHTML = data.tabs_html;
+            }
+            if (typeof data.table_html === 'string') {
+                tableContainer.innerHTML = data.table_html;
+                bindTableEvents();
+            }
+            if (data.current_status && statusInput) {
+                statusInput.value = data.current_status;
+            }
+            window.history.replaceState({}, '', url);
+        })
+        .catch(function(err) {
+            if (err.name !== 'AbortError') {
+                window.location.href = url;
+            }
+        })
+        .finally(function() {
+            tableContainer.style.opacity = '';
+            tableContainer.style.pointerEvents = '';
         });
     }
 
-    requestCheckboxes.forEach(cb => {
-        cb.addEventListener('change', function() {
-            if (!this.checked && checkAll) checkAll.checked = false;
-            toggleBulkButton();
+    bindTableEvents();
+
+    if (filterForm) {
+        filterForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            clearTimeout(debounceTimer);
+            fetchResults(buildUrlFromForm());
         });
-    });
+
+        if (searchInput) {
+            searchInput.addEventListener('input', function() {
+                clearTimeout(debounceTimer);
+                debounceTimer = setTimeout(function() {
+                    fetchResults(buildUrlFromForm());
+                }, 350);
+            });
+        }
+
+        filterForm.querySelectorAll('select').forEach(function(select) {
+            select.addEventListener('change', function() {
+                clearTimeout(debounceTimer);
+                fetchResults(buildUrlFromForm());
+            });
+        });
+
+        if (resetBtn) {
+            resetBtn.addEventListener('click', function() {
+                clearTimeout(debounceTimer);
+                if (searchInput) searchInput.value = '';
+                filterForm.querySelectorAll('select').forEach(function(select) {
+                    select.value = '';
+                });
+                if (Array.isArray(datePicker) && datePicker[0]) {
+                    datePicker[0].clear(false);
+                } else if (datePicker && typeof datePicker.clear === 'function') {
+                    datePicker.clear(false);
+                }
+                fetchResults(buildUrlFromForm());
+            });
+        }
+    }
+
+    if (tabsContainer) {
+        tabsContainer.addEventListener('click', function(e) {
+            const tabLink = e.target.closest('a.nav-link');
+            if (!tabLink || !tabLink.href) return;
+            e.preventDefault();
+            if (statusInput && tabLink.dataset.status) {
+                statusInput.value = tabLink.dataset.status;
+            }
+            fetchResults(tabLink.href);
+        });
+    }
+
+    if (tableContainer) {
+        tableContainer.addEventListener('click', function(e) {
+            const pageLink = e.target.closest('.pagination a');
+            if (!pageLink || !pageLink.href) return;
+            e.preventDefault();
+            fetchResults(pageLink.href);
+        });
+    }
 
     if (btnBulkApprove) {
         btnBulkApprove.addEventListener('click', function() {

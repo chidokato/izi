@@ -15,7 +15,7 @@ use Illuminate\View\View;
 
 class AdminController extends Controller
 {
-    public function login(): View|RedirectResponse
+    public function login(Request $request): View|RedirectResponse
     {
         if (Auth::check() && in_array(Auth::user()->permission, [1, 2, 3])) {
             if (Auth::user()->is_active) {
@@ -25,7 +25,11 @@ class AdminController extends Controller
             }
         }
 
-        return view('backend.auth.login');
+        if (session()->has('setup_user_id') || $request->boolean('local')) {
+            return view('backend.auth.login');
+        }
+
+        return app(SsoClientController::class)->redirectToPortal();
     }
 
     public function authenticate(Request $request): RedirectResponse
@@ -215,7 +219,7 @@ class AdminController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('login');
+        return app(SsoClientController::class)->redirectToPortalLogout();
     }
 
     public function dashboard(): View

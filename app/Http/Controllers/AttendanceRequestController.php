@@ -177,7 +177,17 @@ class AttendanceRequestController extends Controller
             $departments = $departmentQuery->orderBy('name')->get();
         }
 
-        return view('backend.attendance_requests.index', compact('requests', 'canBulkApprove', 'counts', 'currentStatus', 'departments', 'canFilterDepartment', 'canSearchEmployee', 'canViewMineTab'));
+        $data = compact('requests', 'canBulkApprove', 'counts', 'currentStatus', 'departments', 'canFilterDepartment', 'canSearchEmployee', 'canViewMineTab');
+
+        if ($request->ajax()) {
+            return response()->json([
+                'tabs_html' => view('backend.attendance_requests._tabs', $data)->render(),
+                'table_html' => view('backend.attendance_requests._table', $data)->render(),
+                'current_status' => $currentStatus,
+            ]);
+        }
+
+        return view('backend.attendance_requests.index', $data);
     }
 
     public function create()
