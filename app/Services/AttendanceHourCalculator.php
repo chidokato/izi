@@ -88,18 +88,25 @@ class AttendanceHourCalculator
         // Quy tắc tính công mới:
         // - Thứ 7: tổng thời gian hơn 2h tính nửa công (0.5), còn lại 0 công
         // - Ngày thường: >= 6 tiếng tính 1 công, < 2 tiếng tính 0 công, từ 2h đến < 6h tính 0.5 công
-        if ($isSaturday) {
-            $result['cong'] = ($regularHours > 2) ? 0.5 : 0;
-        } else {
-            if ($regularHours >= 6) {
-                $result['cong'] = 1;
-            } elseif ($regularHours >= 2) {
-                $result['cong'] = 0.5;
-            } else {
-                $result['cong'] = 0;
-            }
-        }
+        $result['cong'] = $this->calculateCongFromHours($regularHours, $isSaturday);
 
         return $result;
+    }
+
+    public function calculateCongFromHours(float $hours, bool $isSaturday): float
+    {
+        if ($isSaturday) {
+            return ($hours > 2) ? 0.5 : 0;
+        }
+
+        if ($hours >= 6) {
+            return 1;
+        }
+
+        if ($hours >= 2) {
+            return 0.5;
+        }
+
+        return 0;
     }
 }

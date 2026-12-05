@@ -58,7 +58,7 @@
                         </td>
                     @endforeach
                     
-                    <td class="text-center fw-bold">{{ number_format($emp['total_hours'] / 8, 2, '.', '') }}</td>
+                    <td class="text-center fw-bold">{{ rtrim(rtrim(number_format($emp['total_cong'], 2, '.', ''), '0'), '.') }}</td>
                     <td class="text-center {{ $emp['late_early_count'] > 0 ? 'text-danger fw-semibold' : '' }}">{{ $emp['late_early_count'] }}</td>
                     <td class="text-center {{ $emp['late_early_minutes'] > 0 ? 'text-danger fw-semibold' : '' }}">{{ $emp['late_early_minutes'] }}</td>
                 </tr>

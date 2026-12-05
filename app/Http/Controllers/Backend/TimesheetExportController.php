@@ -139,8 +139,8 @@ class TimesheetExportController extends Controller
             $lateCountCol = Coordinate::stringFromColumnIndex($totalColIndex + 1);
             $lateMinCol = Coordinate::stringFromColumnIndex($totalColIndex + 2);
 
-            $sheet->setCellValue($totalCongCol . $rowNum, round($emp['total_hours'] / 8, 2));
-            $sheet->getStyle($totalCongCol . $rowNum)->getNumberFormat()->setFormatCode('0.00');
+            $sheet->setCellValue($totalCongCol . $rowNum, round($emp['total_cong'], 2));
+            $sheet->getStyle($totalCongCol . $rowNum)->getNumberFormat()->setFormatCode('0.##');
             $sheet->setCellValue($lateCountCol . $rowNum, (int) $emp['late_early_count']);
             $sheet->setCellValue($lateMinCol . $rowNum, (int) $emp['late_early_minutes']);
             $sheet->getStyle($totalCongCol . $rowNum . ':' . $lateMinCol . $rowNum)
@@ -273,6 +273,7 @@ class TimesheetExportController extends Controller
                 'probation_end' => $emp->join_date ? Carbon::parse($emp->join_date)->addMonths(2)->format('d/m/Y') : null,
                 'days' => [],
                 'total_hours' => 0,
+                'total_cong' => 0,
                 'late_early_count' => 0,
                 'late_early_minutes' => 0,
             ];
@@ -282,6 +283,9 @@ class TimesheetExportController extends Controller
             foreach ($dates as $dateStr) {
                 $dayOfWeek = Carbon::parse($dateStr)->dayOfWeek;
                 $entry = $empEntries->get($dateStr);
+                if ($entry) {
+                    $entry = clone $entry;
+                }
                 
                 $matches = ($assignments->get($emp->id) ?? collect())->filter(fn ($assignment) => $assignment->effective_from <= $dateStr && ($assignment->effective_to === null || $assignment->effective_to >= $dateStr));
                 $assignment = $matches->first();
@@ -289,25 +293,41 @@ class TimesheetExportController extends Controller
                 $rule = $matches->count() > 1 ? null : $rules->get($scheduleId.':'.$dayOfWeek);
                 $schedule = $schedules->firstWhere('id', $scheduleId);
                 $gracePeriod = $schedule ? ($schedule->grace_period ?? 0) : 0;
+                $isNonWorkingDay = ($dayOfWeek == 0) || (!$rule || !$rule->is_working_day);
                 
                 $req = $requests->first(function($r) use ($emp, $dateStr) {
                     return $r->employee_id == $emp->id && $dateStr >= substr($r->start_date, 0, 10) && $dateStr <= substr($r->end_date, 0, 10);
                 });
+
+                if ($req && $req->type === 'attendance_adjustment' && $rule && !$isNonWorkingDay) {
+                    if (!$entry) {
+                        $entry = (object) ['checkin' => null, 'checkout' => null];
+                    }
+                    $adjSession = $req->start_session;
+                    if ($adjSession === 'morning' || $adjSession === 'full') {
+                        $entry->checkin = substr($rule->start_time, 0, 5);
+                    }
+                    if ($adjSession === 'afternoon' || $adjSession === 'full') {
+                        $entry->checkout = substr($rule->end_time, 0, 5);
+                    }
+                }
                 
                 $displayVal = '';
                 $hours = 0;
+                $cong = 0;
                 $metrics = null;
                 
                 if ($entry) {
                     $metrics = $calculator->calculate($entry, $rule);
                     $hours = $metrics['regular_hours'] ?? 0;
-                    $displayVal = $hours;
-                } else if ($rule && $rule->is_working_day) {
+                    $cong = $isNonWorkingDay ? 0 : ($metrics['cong'] ?? 0);
+                    $displayVal = $isNonWorkingDay ? '' : $cong;
+                } elseif ($rule && $rule->is_working_day) {
                     $displayVal = '0';
                     $hours = 0;
+                    $cong = 0;
                 }
                 
-                $isNonWorkingDay = ($dayOfWeek == 0) || (!$rule || !$rule->is_working_day);
                 $empJoinDate = !empty($emp->join_date) ? substr((string) $emp->join_date, 0, 10) : null;
                 $holiday = $holidays->get($dateStr);
                 $isHoliday = $holiday && $holiday->type !== 'working_day' && (!$empJoinDate || $dateStr >= $empJoinDate);
@@ -329,20 +349,35 @@ class TimesheetExportController extends Controller
                     if ($req->type == 'paid_leave') {
                         $isHalfDay = ($req->start_session == 'afternoon' && substr($req->start_date,0,10) == $dateStr) || 
                                      ($req->end_session == 'morning' && substr($req->end_date,0,10) == $dateStr);
+                        if ($dayOfWeek == 6) {
+                            $paidCong = ($req->start_session == 'afternoon' && substr($req->start_date, 0, 10) == $dateStr) ? 0 : 0.5;
+                        } else {
+                            $paidCong = $isHalfDay ? 0.5 : 1;
+                        }
+                        $maxCong = ($dayOfWeek == 6 ? 0.5 : 1);
+                        $cong = min($maxCong, $cong + $paidCong);
+
                         $maxH = ($dayOfWeek == 6 ? 4 : 8);
-                        $hours = ($hours ?? 0) + ($isHalfDay ? 4 : $maxH);
-                        if ($hours > $maxH) $hours = $maxH;
-                        $displayVal = $hours == $maxH ? 'P' : ($hours > 0 ? $hours . ' (P)' : 'P');
+                        $hours = min($maxH, $hours + ($isHalfDay ? 4 : $maxH));
+                        $displayVal = $cong == $maxCong ? 'P' : ($cong > 0 ? $cong . ' (P)' : 'P');
                     } elseif ($req->type == 'unpaid_leave') {
+                        $cong = 0;
+                        $hours = 0;
                         $displayVal = '0';
                     } elseif ($req->type == 'business_trip') {
-                        $hours = ($dayOfWeek == 6 ? 4 : 8);
-                        $displayVal = $hours;
+                        $bHours = $this->calculateBusinessTripHours($req, $dateStr, $rule, $dayOfWeek);
+                        $combinedHours = $hours + $bHours;
+                        $cong = $calculator->calculateCongFromHours($combinedHours, $dayOfWeek == 6);
+                        $maxH = ($dayOfWeek == 6 ? 4 : 8);
+                        $hours = min($maxH, $combinedHours);
+                        $displayVal = $cong;
                     }
                 }
                 
                 if ($isHoliday && !$isNonWorkingDay) {
-                    $holidayHours = (float) ($holiday->work_value ?? 1) * 8;
+                    $holidayCong = (float) ($holiday->work_value ?? 1);
+                    $cong = max($cong, $holidayCong);
+                    $holidayHours = $holidayCong * 8;
                     $hours = max($hours, $holidayHours);
                     if ($displayVal === '' || $displayVal === '0' || $displayVal === 0) {
                         $displayVal = 'NL';
@@ -355,6 +390,7 @@ class TimesheetExportController extends Controller
                 
                 if ($isNonWorkingDay) {
                     $hours = 0;
+                    $cong = 0;
                     if ($displayVal === '0' || $displayVal === '') {
                         $displayVal = ''; 
                     }
@@ -366,11 +402,46 @@ class TimesheetExportController extends Controller
                 ];
                 
                 $empData['total_hours'] += $hours;
+                $empData['total_cong'] += $cong;
             }
             
             $reportData[] = $empData;
         }
 
         return compact('reportData', 'dates', 'departments', 'from', 'to');
+    }
+
+    private function calculateBusinessTripHours(object $req, string $dateStr, ?object $rule, int $dayOfWeek): float
+    {
+        $dayStartStr = $dateStr . ' 00:00:00';
+        $dayEndStr = $dateStr . ' 23:59:59';
+        $reqStartStr = (string) $req->start_date;
+        $reqEndStr = (string) $req->end_date;
+
+        $actStart = max($reqStartStr, $dayStartStr);
+        $actEnd = min($reqEndStr, $dayEndStr);
+        if ($actEnd <= $actStart) {
+            return 0;
+        }
+
+        if ($rule && $rule->start_time && $rule->end_time) {
+            $seconds = fn (string $time) => (int) substr($time, 0, 2) * 3600 + (int) substr($time, 3, 2) * 60 + (int) substr($time, 6, 2);
+            $overlap = fn (int $a, int $b, int $c, int $d) => max(0, min($b, $d) - max($a, $c));
+
+            $t1 = $seconds(substr($actStart, 11, 8));
+            $t2 = $seconds(substr($actEnd, 11, 8));
+            $rStart = $seconds($rule->start_time);
+            $rEnd = $seconds($rule->end_time);
+            $workOverlap = $overlap($t1, $t2, $rStart, $rEnd);
+            $breakOverlap = ($rule->break_start && $rule->break_end)
+                ? $overlap($t1, $t2, $seconds($rule->break_start), $seconds($rule->break_end))
+                : 0;
+
+            return max(0, $workOverlap - $breakOverlap) / 3600;
+        }
+
+        $bHours = Carbon::parse($actEnd)->diffInMinutes(Carbon::parse($actStart)) / 60;
+
+        return min($dayOfWeek == 6 ? 4 : 8, $bHours);
     }
 }

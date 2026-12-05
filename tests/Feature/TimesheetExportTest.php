@@ -161,4 +161,68 @@ class TimesheetExportTest extends TestCase
         $this->assertNotSame('NL', $reportData['000999']['days']['2026-11-24']['value']);
         $this->assertEquals(0, $reportData['000999']['total_hours']);
     }
+
+    public function test_timesheet_export_displays_daily_cong_and_total_cong(): void
+    {
+        $schedId = DB::table('work_schedules')->insertGetId([
+            'name' => 'Lịch chuẩn công',
+            'code' => 'STD-CONG',
+            'status' => 'active',
+            'grace_period' => 10,
+        ]);
+
+        for ($dow = 1; $dow <= 5; $dow++) {
+            DB::table('work_schedule_rules')->insert([
+                'work_schedule_id' => $schedId,
+                'day_of_week' => $dow,
+                'is_working_day' => 1,
+                'start_time' => '08:30:00',
+                'end_time' => '17:30:00',
+                'break_start' => '12:00:00',
+                'break_end' => '13:00:00',
+            ]);
+        }
+        DB::table('work_schedule_rules')->insert([
+            'work_schedule_id' => $schedId,
+            'day_of_week' => 6,
+            'is_working_day' => 1,
+            'start_time' => '08:30:00',
+            'end_time' => '12:30:00',
+        ]);
+
+        DB::table('employee_schedules')->insert([
+            'employee_id' => $this->employee,
+            'work_schedule_id' => $schedId,
+            'effective_from' => '2026-01-01',
+        ]);
+
+        $batch = DB::table('attendance_imports')->insertGetId(['filename' => 'cong.xlsx', 'uploaded_by' => $this->admin->id]);
+        $rows = [
+            ['2026-10-19', '13:23:00', '18:21:00'], // Mon: 4.5h -> 0.5 công
+            ['2026-10-20', '08:53:00', '17:53:00'], // Tue: 7.62h -> 1 công
+            ['2026-10-24', '08:53:00', '12:40:00'], // Sat: 3.62h -> 0.5 công
+        ];
+        foreach ($rows as [$date, $in, $out]) {
+            DB::table('attendance_entries')->insert([
+                'employee_id' => $this->employee,
+                'employee_name' => 'Trần Thị Bình',
+                'department_name' => 'Văn phòng',
+                'work_date' => $date,
+                'checkin' => $in,
+                'checkout' => $out,
+                'attendance_import_id' => $batch,
+            ]);
+        }
+
+        $response = $this->actingAs($this->admin)->get('/admin/timesheet-export?from=2026-10-19&to=2026-10-24');
+        $response->assertOk();
+
+        $reportData = $response->viewData('reportData');
+        $this->assertCount(1, $reportData);
+        $this->assertSame('0.5', $reportData[0]['days']['2026-10-19']['value']);
+        $this->assertSame('1', $reportData[0]['days']['2026-10-20']['value']);
+        $this->assertSame('0', $reportData[0]['days']['2026-10-21']['value']);
+        $this->assertSame('0.5', $reportData[0]['days']['2026-10-24']['value']);
+        $this->assertEquals(2.0, $reportData[0]['total_cong']);
+    }
 }
