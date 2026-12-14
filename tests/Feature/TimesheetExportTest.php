@@ -225,4 +225,82 @@ class TimesheetExportTest extends TestCase
         $this->assertSame('0.5', $reportData[0]['days']['2026-10-24']['value']);
         $this->assertEquals(2.0, $reportData[0]['total_cong']);
     }
+
+    public function test_penalty_tab_displays_daily_late_early_minutes_and_exports_excel(): void
+    {
+        $schedId = DB::table('work_schedules')->insertGetId([
+            'name' => 'Lịch chuẩn Phạt',
+            'code' => 'STD-PEN',
+            'status' => 'active',
+            'grace_period' => 10,
+        ]);
+
+        for ($dow = 1; $dow <= 5; $dow++) {
+            DB::table('work_schedule_rules')->insert([
+                'work_schedule_id' => $schedId,
+                'day_of_week' => $dow,
+                'is_working_day' => 1,
+                'start_time' => '08:30:00',
+                'end_time' => '17:30:00',
+                'break_start' => '12:00:00',
+                'break_end' => '13:00:00',
+            ]);
+        }
+
+        DB::table('employee_schedules')->insert([
+            'employee_id' => $this->employee,
+            'work_schedule_id' => $schedId,
+            'effective_from' => '2026-01-01',
+        ]);
+
+        $batch = DB::table('attendance_imports')->insertGetId(['filename' => 'pen.xlsx', 'uploaded_by' => $this->admin->id]);
+        $rows = [
+            ['2026-11-17', '08:35:00', '17:30:00'], // within grace period -> 0
+            ['2026-11-18', '08:50:00', '17:30:00'], // late 10m -> 10
+            ['2026-11-19', '08:25:00', '17:15:00'], // early 15m -> 15
+            ['2026-11-20', '08:55:00', '17:20:00'], // late 15m + early 10m -> 25
+        ];
+        foreach ($rows as [$date, $in, $out]) {
+            DB::table('attendance_entries')->insert([
+                'employee_id' => $this->employee,
+                'employee_name' => 'Trần Thị Bình',
+                'department_name' => 'Văn phòng',
+                'work_date' => $date,
+                'checkin' => $in,
+                'checkout' => $out,
+                'attendance_import_id' => $batch,
+            ]);
+        }
+
+        $response = $this->actingAs($this->admin)->get('/admin/timesheet-export?tab=penalty&from=2026-11-16&to=2026-11-20');
+        $response->assertOk()
+            ->assertSee('Bảng lỗi phạt')
+            ->assertSee('Tổng phút')
+            ->assertDontSee('Tổng công tính lương');
+
+        $reportData = $response->viewData('reportData');
+        $this->assertSame(0, $reportData[0]['days']['2026-11-17']['penalty_minutes']);
+        $this->assertSame(10, $reportData[0]['days']['2026-11-18']['penalty_minutes']);
+        $this->assertSame(15, $reportData[0]['days']['2026-11-19']['penalty_minutes']);
+        $this->assertSame(25, $reportData[0]['days']['2026-11-20']['penalty_minutes']);
+        $this->assertSame(4, $reportData[0]['late_early_count']);
+        $this->assertSame(50, $reportData[0]['late_early_minutes']);
+
+        $ajaxResponse = $this->actingAs($this->admin)
+            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
+            ->get('/admin/timesheet-export?tab=penalty&from=2026-11-16&to=2026-11-20');
+        $ajaxResponse->assertOk()
+            ->assertJsonPath('tab', 'penalty');
+
+        $exportResponse = $this->actingAs($this->admin)->get('/admin/timesheet-export/export?tab=penalty&from=2026-11-16&to=2026-11-20');
+        $exportResponse->assertOk();
+        $this->assertStringContainsString(
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            (string) $exportResponse->headers->get('Content-Type')
+        );
+        $this->assertStringContainsString(
+            'bang-loi-phat-2026-11-16-den-2026-11-20.xlsx',
+            (string) $exportResponse->headers->get('Content-Disposition')
+        );
+    }
 }

@@ -1,6 +1,23 @@
 @extends('backend.layouts.app')
-@section('title', 'Xuất công')
-@section('page_title', 'Bảng xuất công')
+@php
+    $activeTab = ($tab ?? request('tab')) === 'penalty' ? 'penalty' : 'cong';
+@endphp
+@section('title', $activeTab === 'penalty' ? 'Bảng lỗi phạt' : 'Xuất công')
+@section('page_title', $activeTab === 'penalty' ? 'Bảng lỗi phạt' : 'Bảng xuất công')
+@section('page_title_tabs')
+    <div class="d-flex align-items-center gap-3 flex-wrap" id="timesheet-tab-switcher">
+        <a href="{{ route('backend.timesheet-export.index', array_merge(request()->except('tab'), ['tab' => 'cong'])) }}"
+           data-tab="cong"
+           class="timesheet-tab-link text-uppercase fw-bold fs-15 text-decoration-none pb-1 {{ $activeTab === 'cong' ? 'text-primary border-bottom border-2 border-primary' : 'text-muted' }}">
+            Bảng xuất công
+        </a>
+        <a href="{{ route('backend.timesheet-export.index', array_merge(request()->except('tab'), ['tab' => 'penalty'])) }}"
+           data-tab="penalty"
+           class="timesheet-tab-link text-uppercase fw-bold fs-15 text-decoration-none pb-1 {{ $activeTab === 'penalty' ? 'text-primary border-bottom border-2 border-primary' : 'text-muted' }}">
+            Bảng lỗi phạt
+        </a>
+    </div>
+@endsection
 @section('content')
 
 <div class="card">
@@ -28,6 +45,7 @@
                 </div>
                 <input type="hidden" name="from" id="attendance-from" value="{{ $from }}">
                 <input type="hidden" name="to" id="attendance-to" value="{{ $to }}">
+                <input type="hidden" name="tab" id="attendance-tab" value="{{ $activeTab }}">
 
                 <button type="button" id="timesheet-filter-reset" class="btn btn-soft-secondary text-nowrap" title="Làm mới">
                     <i class="ri-refresh-line"></i>
@@ -40,7 +58,11 @@
         </form>
     </div>
     <div class="card-body" id="timesheet-table-container">
-        @include('backend.timesheet_export._table')
+        @if($activeTab === 'penalty')
+            @include('backend.timesheet_export._penalty_table')
+        @else
+            @include('backend.timesheet_export._table')
+        @endif
     </div>
 </div>
 
@@ -83,6 +105,8 @@ $(function() {
     var clearBtn = document.getElementById('timesheet-search-clear');
     var resetBtn = document.getElementById('timesheet-filter-reset');
     var departmentSelect = document.getElementById('attendance-department');
+    var tabInput = document.getElementById('attendance-tab');
+    var tabLinks = document.querySelectorAll('.timesheet-tab-link');
     var defaultFrom = @json(now()->subMonthNoOverflow()->day(16)->format('Y-m-d'));
     var defaultTo = @json(now()->day(15)->format('Y-m-d'));
     var debounceTimer = null;
@@ -249,10 +273,37 @@ $(function() {
                 }
                 $('#attendance-date-range').val(dStart.format('DD/MM/YYYY') + ' - ' + dEnd.format('DD/MM/YYYY'));
                 toggleClearButton();
-                fetchResults(filterForm.action);
+                fetchResults(buildUrlFromForm());
             });
         }
     }
+
+    function setActiveTab(tab) {
+        if (tabInput) {
+            tabInput.value = tab;
+        }
+        tabLinks.forEach(function(link) {
+            var isActive = link.dataset.tab === tab;
+            link.classList.toggle('text-primary', isActive);
+            link.classList.toggle('border-bottom', isActive);
+            link.classList.toggle('border-2', isActive);
+            link.classList.toggle('border-primary', isActive);
+            link.classList.toggle('text-muted', !isActive);
+        });
+        document.title = (tab === 'penalty' ? 'Bảng lỗi phạt' : 'Xuất công') + ' - ' + (document.title.split(' - ').slice(1).join(' - ') || 'HCC');
+    }
+
+    tabLinks.forEach(function(link) {
+        link.addEventListener('click', function(e) {
+            e.preventDefault();
+            var targetTab = link.dataset.tab === 'penalty' ? 'penalty' : 'cong';
+            if (tabInput && tabInput.value === targetTab) {
+                return;
+            }
+            setActiveTab(targetTab);
+            fetchResults(buildUrlFromForm());
+        });
+    });
 });
 </script>
 @endpush

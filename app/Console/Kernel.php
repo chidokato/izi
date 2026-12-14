@@ -15,7 +15,9 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule)
     {
-        $schedule->command('leave:add-monthly')->monthlyOn(1, '00:00');
+        $schedule->command('leave:add-monthly')
+            ->monthlyOn(1, '00:00')
+            ->withoutOverlapping();
     }
 
     /**

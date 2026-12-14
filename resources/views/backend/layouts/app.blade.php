@@ -221,7 +221,11 @@
                     <div class="row">
                         <div class="col-12">
                             <div class="page-title-box d-sm-flex align-items-center justify-content-between">
-                                <h4 class="mb-sm-0">@yield('page_title', 'Dashboard')</h4>
+                                @hasSection('page_title_tabs')
+                                    @yield('page_title_tabs')
+                                @else
+                                    <h4 class="mb-sm-0">@yield('page_title', 'Dashboard')</h4>
+                                @endif
                                 <div class="page-title-right">
                                     <ol class="breadcrumb m-0">
                                         <li class="breadcrumb-item"><a href="{{ route('backend.admin.dashboard') }}">Admin</a></li>

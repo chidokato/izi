@@ -19,19 +19,32 @@ class TimesheetExportController extends Controller
 {
     public function index(Request $request)
     {
+        $tab = $this->resolveTab($request);
         $data = $this->buildReportData($request);
+        $data['tab'] = $tab;
 
         if ($request->ajax()) {
+            $partial = $tab === 'penalty'
+                ? 'backend.timesheet_export._penalty_table'
+                : 'backend.timesheet_export._table';
+
             return response()->json([
-                'table_html' => view('backend.timesheet_export._table', $data)->render(),
+                'table_html' => view($partial, $data)->render(),
+                'tab' => $tab,
             ]);
         }
 
         return view('backend.timesheet_export.index', $data);
     }
 
+    private function resolveTab(Request $request): string
+    {
+        return $request->input('tab') === 'penalty' ? 'penalty' : 'cong';
+    }
+
     public function export(Request $request)
     {
+        $tab = $this->resolveTab($request);
         $data = $this->buildReportData($request);
         $reportData = $data['reportData'];
         $dates = $data['dates'];
@@ -40,7 +53,7 @@ class TimesheetExportController extends Controller
 
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
-        $sheet->setTitle('Bảng xuất công');
+        $sheet->setTitle($tab === 'penalty' ? 'Bảng lỗi phạt' : 'Bảng xuất công');
 
         $fixedLeft = ['Mã NV DXMB', 'HỌ TÊN', 'PHÒNG BAN', 'TÌNH TRẠNG', 'Ngày vào làm', 'Ngày hết thử việc'];
         $dateCount = count($dates);
@@ -75,14 +88,17 @@ class TimesheetExportController extends Controller
             }
         }
 
-        $rightHeadings = ['Tổng công tính lương', "S.lần\nv.phạm", "S.phút\nv.phạm"];
+        $isPenalty = $tab === 'penalty';
+        $rightHeadings = $isPenalty
+            ? ["S.lần\nv.phạm", "Tổng phút\nv.phạm"]
+            : ['Tổng công tính lương', "S.lần\nv.phạm", "S.phút\nv.phạm"];
         foreach ($rightHeadings as $offset => $heading) {
             $col = Coordinate::stringFromColumnIndex($totalColIndex + $offset);
             $sheet->setCellValue($col . '1', $heading);
             $sheet->mergeCells($col . '1:' . $col . '2');
         }
 
-        $lastCol = Coordinate::stringFromColumnIndex($totalColIndex + 2);
+        $lastCol = Coordinate::stringFromColumnIndex($totalColIndex + count($rightHeadings) - 1);
         $sheet->getStyle('A1:' . $lastCol . '2')->applyFromArray([
             'font' => ['bold' => true, 'size' => 11],
             'alignment' => [
@@ -126,25 +142,42 @@ class TimesheetExportController extends Controller
             foreach ($dates as $i => $dateStr) {
                 $col = Coordinate::stringFromColumnIndex(7 + $i);
                 $dayData = $emp['days'][$dateStr];
-                $val = $dayData['value'];
-                if ($val !== '' && is_numeric($val)) {
-                    $sheet->setCellValue($col . $rowNum, (float) $val);
+                if ($isPenalty) {
+                    if ($dayData['is_non_working']) {
+                        $sheet->setCellValue($col . $rowNum, '');
+                    } else {
+                        $sheet->setCellValue($col . $rowNum, (int) $dayData['penalty_minutes']);
+                    }
                 } else {
-                    $sheet->setCellValue($col . $rowNum, $val);
+                    $val = $dayData['value'];
+                    if ($val !== '' && is_numeric($val)) {
+                        $sheet->setCellValue($col . $rowNum, (float) $val);
+                    } else {
+                        $sheet->setCellValue($col . $rowNum, $val);
+                    }
                 }
                 $sheet->getStyle($col . $rowNum)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
             }
 
-            $totalCongCol = Coordinate::stringFromColumnIndex($totalColIndex);
-            $lateCountCol = Coordinate::stringFromColumnIndex($totalColIndex + 1);
-            $lateMinCol = Coordinate::stringFromColumnIndex($totalColIndex + 2);
+            if ($isPenalty) {
+                $lateCountCol = Coordinate::stringFromColumnIndex($totalColIndex);
+                $lateMinCol = Coordinate::stringFromColumnIndex($totalColIndex + 1);
+                $sheet->setCellValue($lateCountCol . $rowNum, (int) $emp['late_early_count']);
+                $sheet->setCellValue($lateMinCol . $rowNum, (int) $emp['late_early_minutes']);
+                $sheet->getStyle($lateCountCol . $rowNum . ':' . $lateMinCol . $rowNum)
+                    ->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            } else {
+                $totalCongCol = Coordinate::stringFromColumnIndex($totalColIndex);
+                $lateCountCol = Coordinate::stringFromColumnIndex($totalColIndex + 1);
+                $lateMinCol = Coordinate::stringFromColumnIndex($totalColIndex + 2);
 
-            $sheet->setCellValue($totalCongCol . $rowNum, round($emp['total_cong'], 2));
-            $sheet->getStyle($totalCongCol . $rowNum)->getNumberFormat()->setFormatCode('0.##');
-            $sheet->setCellValue($lateCountCol . $rowNum, (int) $emp['late_early_count']);
-            $sheet->setCellValue($lateMinCol . $rowNum, (int) $emp['late_early_minutes']);
-            $sheet->getStyle($totalCongCol . $rowNum . ':' . $lateMinCol . $rowNum)
-                ->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                $sheet->setCellValue($totalCongCol . $rowNum, round($emp['total_cong'], 2));
+                $sheet->getStyle($totalCongCol . $rowNum)->getNumberFormat()->setFormatCode('0.##');
+                $sheet->setCellValue($lateCountCol . $rowNum, (int) $emp['late_early_count']);
+                $sheet->setCellValue($lateMinCol . $rowNum, (int) $emp['late_early_minutes']);
+                $sheet->getStyle($totalCongCol . $rowNum . ':' . $lateMinCol . $rowNum)
+                    ->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            }
 
             $rowNum++;
         }
@@ -165,13 +198,14 @@ class TimesheetExportController extends Controller
         for ($i = 0; $i < $dateCount; $i++) {
             $sheet->getColumnDimension(Coordinate::stringFromColumnIndex(7 + $i))->setWidth(7);
         }
-        for ($offset = 0; $offset < 3; $offset++) {
+        for ($offset = 0; $offset < count($rightHeadings); $offset++) {
             $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($totalColIndex + $offset))->setWidth(14);
         }
 
         $sheet->freezePane('C3');
 
-        $filename = 'bang-xuat-cong-' . $from . '-den-' . $to . '.xlsx';
+        $filenamePrefix = $isPenalty ? 'bang-loi-phat-' : 'bang-xuat-cong-';
+        $filename = $filenamePrefix . $from . '-den-' . $to . '.xlsx';
 
         return response()->streamDownload(function () use ($spreadsheet) {
             $writer = new Xlsx($spreadsheet);
@@ -332,9 +366,11 @@ class TimesheetExportController extends Controller
                 $holiday = $holidays->get($dateStr);
                 $isHoliday = $holiday && $holiday->type !== 'working_day' && (!$empJoinDate || $dateStr >= $empJoinDate);
 
+                $dailyPenaltyMinutes = 0;
                 if (!$isNonWorkingDay && !$req && !$isHoliday && $entry && $entry->checkin !== null && $entry->checkout !== null && $entry->checkout >= $entry->checkin && $metrics !== null) {
                     $late = max(0, ($metrics['late_arrival'] ?? 0) - $gracePeriod);
                     $early = max(0, $metrics['early_departure'] ?? 0);
+                    $dailyPenaltyMinutes = $late + $early;
                     if ($late > 0) {
                         $empData['late_early_count']++;
                         $empData['late_early_minutes'] += $late;
@@ -398,7 +434,9 @@ class TimesheetExportController extends Controller
                 
                 $empData['days'][$dateStr] = [
                     'value' => $displayVal,
+                    'penalty_minutes' => $dailyPenaltyMinutes,
                     'is_sunday' => $dayOfWeek == 0,
+                    'is_non_working' => $isNonWorkingDay,
                 ];
                 
                 $empData['total_hours'] += $hours;

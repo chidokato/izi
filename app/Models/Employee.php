@@ -25,6 +25,7 @@ class Employee extends Model
         'leave_date',
         'status',
         'annual_leave_balance',
+        'last_leave_accrued_month',
         'evaluation_type',
         'attendance_exempt',
     ];
