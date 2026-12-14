@@ -30,6 +30,7 @@ class TimesheetExportTest extends TestCase
             $table->unsignedBigInteger('manager_l2_id')->nullable();
             $table->integer('annual_leave_balance')->default(12);
         });
+        (require database_path('migrations/2026_11_25_000001_add_attendance_exempt_to_employees_table.php'))->up();
         $this->admin = User::create(['name' => 'Admin', 'email' => 'export@example.test', 'password' => bcrypt('secret'), 'permission' => 1, 'is_active' => true]);
         $this->employee = DB::table('employees')->insertGetId(['employee_code' => '000456', 'name' => 'Trần Thị Bình', 'status' => 'active']);
     }
@@ -302,5 +303,64 @@ class TimesheetExportTest extends TestCase
             'bang-loi-phat-2026-11-16-den-2026-11-20.xlsx',
             (string) $exportResponse->headers->get('Content-Disposition')
         );
+    }
+
+    public function test_attendance_exempt_employee_gets_full_cong_and_zero_late_early_minutes(): void
+    {
+        $exemptEmployeeId = DB::table('employees')->insertGetId([
+            'employee_code' => '99020000017',
+            'name' => 'Nguyễn Thùy Trang',
+            'status' => 'active',
+            'attendance_exempt' => 1,
+        ]);
+
+        $schedId = DB::table('work_schedules')->insertGetId([
+            'name' => 'Lịch chuẩn Miễn CC',
+            'code' => 'STD-EXEMPT',
+            'status' => 'active',
+            'grace_period' => 10,
+        ]);
+
+        for ($dow = 1; $dow <= 6; $dow++) {
+            DB::table('work_schedule_rules')->insert([
+                'work_schedule_id' => $schedId,
+                'day_of_week' => $dow,
+                'is_working_day' => 1,
+                'start_time' => '08:30:00',
+                'end_time' => $dow == 6 ? '12:00:00' : '17:30:00',
+                'break_start' => $dow == 6 ? null : '12:00:00',
+                'break_end' => $dow == 6 ? null : '13:00:00',
+            ]);
+        }
+
+        DB::table('employee_schedules')->insert([
+            'employee_id' => $exemptEmployeeId,
+            'work_schedule_id' => $schedId,
+            'effective_from' => '2026-01-01',
+        ]);
+
+        $batch = DB::table('attendance_imports')->insertGetId(['filename' => 'exempt.xlsx', 'uploaded_by' => $this->admin->id]);
+        DB::table('attendance_entries')->insert([
+            'employee_id' => $exemptEmployeeId,
+            'employee_name' => 'Nguyễn Thùy Trang',
+            'department_name' => 'P.MARKETING',
+            'work_date' => '2026-11-16', // Mon: very late punch, same in/out
+            'checkin' => '17:33:00',
+            'checkout' => '17:33:00',
+            'attendance_import_id' => $batch,
+        ]);
+
+        $response = $this->actingAs($this->admin)->get('/admin/timesheet-export?q=99020000017&from=2026-11-16&to=2026-11-21');
+        $response->assertOk();
+
+        $reportData = $response->viewData('reportData');
+        $this->assertCount(1, $reportData);
+        $this->assertSame('1', $reportData[0]['days']['2026-11-16']['value']);
+        $this->assertSame('1', $reportData[0]['days']['2026-11-17']['value']); // no punch
+        $this->assertSame('0.5', $reportData[0]['days']['2026-11-21']['value']); // Saturday
+        $this->assertEquals(5.5, $reportData[0]['total_cong']);
+        $this->assertSame(0, $reportData[0]['late_early_count']);
+        $this->assertSame(0, $reportData[0]['late_early_minutes']);
+        $this->assertSame(0, $reportData[0]['days']['2026-11-16']['penalty_minutes']);
     }
 }

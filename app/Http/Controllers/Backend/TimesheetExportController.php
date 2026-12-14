@@ -221,6 +221,7 @@ class TimesheetExportController extends Controller
         $departmentId = $request->input('department');
         
         $now = Carbon::now();
+        $today = $now->format('Y-m-d');
         // default 16 last month to 15 this month
         $defaultFrom = $now->copy()->subMonth()->format('Y-m-16');
         $defaultTo = $now->format('Y-m-15');
@@ -238,7 +239,7 @@ class TimesheetExportController extends Controller
 
         $employeesQuery = DB::table('employees as e')
             ->leftJoin('departments as d', 'e.department_id', '=', 'd.id')
-            ->select('e.id', 'e.employee_code', 'e.name', 'e.position', 'e.join_date', 'e.status', 'd.name as department_name')
+            ->select('e.id', 'e.employee_code', 'e.name', 'e.position', 'e.join_date', 'e.status', 'e.attendance_exempt', 'd.name as department_name')
             ->whereIn('e.status', ['active', 'probation']);
             
         if ($q) {
@@ -313,6 +314,7 @@ class TimesheetExportController extends Controller
             ];
             
             $empEntries = $entriesGrouped->get($emp->id, collect())->keyBy('work_date');
+            $isExempt = !empty($emp->attendance_exempt);
             
             foreach ($dates as $dateStr) {
                 $dayOfWeek = Carbon::parse($dateStr)->dayOfWeek;
@@ -367,7 +369,7 @@ class TimesheetExportController extends Controller
                 $isHoliday = $holiday && $holiday->type !== 'working_day' && (!$empJoinDate || $dateStr >= $empJoinDate);
 
                 $dailyPenaltyMinutes = 0;
-                if (!$isNonWorkingDay && !$req && !$isHoliday && $entry && $entry->checkin !== null && $entry->checkout !== null && $entry->checkout >= $entry->checkin && $metrics !== null) {
+                if (!$isExempt && !$isNonWorkingDay && !$req && !$isHoliday && $entry && $entry->checkin !== null && $entry->checkout !== null && $entry->checkout >= $entry->checkin && $metrics !== null) {
                     $late = max(0, ($metrics['late_arrival'] ?? 0) - $gracePeriod);
                     $early = max(0, $metrics['early_departure'] ?? 0);
                     $dailyPenaltyMinutes = $late + $early;
@@ -420,6 +422,12 @@ class TimesheetExportController extends Controller
                     }
                 }
                 
+                if ($isExempt && !$isNonWorkingDay && !$req && !$isHoliday && $dateStr <= $today) {
+                    $cong = $dayOfWeek == 6 ? 0.5 : 1.0;
+                    $hours = $dayOfWeek == 6 ? 4 : 8;
+                    $displayVal = $cong;
+                }
+
                 if (is_numeric($displayVal)) {
                     $displayVal = $displayVal == floor($displayVal) ? number_format($displayVal, 0) : rtrim(rtrim(number_format($displayVal, 2, '.', ''), '0'), '.');
                 }

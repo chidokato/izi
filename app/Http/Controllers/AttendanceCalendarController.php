@@ -325,6 +325,11 @@ class AttendanceCalendarController extends Controller
                 $label = $labels['complete'];
             }
 
+            if (!empty($employee->attendance_exempt) && $metrics !== null) {
+                $metrics['late_arrival'] = 0;
+                $metrics['early_departure'] = 0;
+            }
+
             if ($inMonth) {
                 if (!$isNonWorkingDay) {
                     if ($date->dayOfWeek == 6) {
@@ -334,7 +339,7 @@ class AttendanceCalendarController extends Controller
                     }
                 }
 
-                if (!$isNonWorkingDay && $status === 'complete' && $metrics !== null) {
+                if (!$isNonWorkingDay && $status === 'complete' && $metrics !== null && empty($employee->attendance_exempt)) {
                     $late = max(0, ($metrics['late_arrival'] ?? 0) - $gracePeriod);
                     $early = max(0, $metrics['early_departure'] ?? 0);
                     if ($late > 0) {
