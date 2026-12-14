@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Department;
 use App\Models\User;
 use App\Models\Employee;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -198,15 +199,28 @@ class UserController extends Controller
         if (auth()->id() === $user->id) {
             return redirect()
                 ->route('backend.users.index')
-                ->with('error', 'Khong the xoa tai khoan dang dang nhap.');
+                ->with('error', 'Không thể xóa tài khoản đang đăng nhập.');
         }
 
-        $this->deleteAvatarIfExists($user->avatar);
-        $user->delete();
+        $avatar = $user->avatar;
+
+        try {
+            $user->delete();
+        } catch (QueryException $e) {
+            if ((string) $e->getCode() === '23000' || ($e->errorInfo[1] ?? null) === 1451) {
+                return redirect()
+                    ->route('backend.users.index')
+                    ->with('error', 'Không thể xóa tài khoản này vì đã phát sinh dữ liệu liên quan (chấm công, duyệt phiếu, nhật ký...). Vui lòng khóa tài khoản thay vì xóa.');
+            }
+
+            throw $e;
+        }
+
+        $this->deleteAvatarIfExists($avatar);
 
         return redirect()
             ->route('backend.users.index')
-            ->with('success', 'Xoa user thanh cong.');
+            ->with('success', 'Xóa tài khoản thành công.');
     }
 
     public function toggleActive(User $user): RedirectResponse
