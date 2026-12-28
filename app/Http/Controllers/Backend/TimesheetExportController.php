@@ -331,20 +331,25 @@ class TimesheetExportController extends Controller
                 $gracePeriod = $schedule ? ($schedule->grace_period ?? 0) : 0;
                 $isNonWorkingDay = ($dayOfWeek == 0) || (!$rule || !$rule->is_working_day);
                 
-                $req = $requests->first(function($r) use ($emp, $dateStr) {
-                    return $r->employee_id == $emp->id && $dateStr >= substr($r->start_date, 0, 10) && $dateStr <= substr($r->end_date, 0, 10);
+                $dayRequests = $requests->filter(function ($r) use ($emp, $dateStr) {
+                    return $r->employee_id == $emp->id
+                        && $dateStr >= substr((string) $r->start_date, 0, 10)
+                        && $dateStr <= substr((string) $r->end_date, 0, 10);
                 });
+                $req = $dayRequests->first();
 
-                if ($req && $req->type === 'attendance_adjustment' && $rule && !$isNonWorkingDay) {
-                    if (!$entry) {
-                        $entry = (object) ['checkin' => null, 'checkout' => null];
-                    }
-                    $adjSession = $req->start_session;
-                    if ($adjSession === 'morning' || $adjSession === 'full') {
-                        $entry->checkin = substr($rule->start_time, 0, 5);
-                    }
-                    if ($adjSession === 'afternoon' || $adjSession === 'full') {
-                        $entry->checkout = substr($rule->end_time, 0, 5);
+                if ($rule && !$isNonWorkingDay) {
+                    foreach ($dayRequests->where('type', 'attendance_adjustment') as $adjReq) {
+                        if (!$entry) {
+                            $entry = (object) ['checkin' => null, 'checkout' => null];
+                        }
+                        $adjSession = $adjReq->start_session;
+                        if ($adjSession === 'morning' || $adjSession === 'full') {
+                            $entry->checkin = substr($rule->start_time, 0, 5);
+                        }
+                        if ($adjSession === 'afternoon' || $adjSession === 'full') {
+                            $entry->checkout = substr($rule->end_time, 0, 5);
+                        }
                     }
                 }
                 
@@ -383,27 +388,45 @@ class TimesheetExportController extends Controller
                     }
                 }
 
-                if ($req && !$isNonWorkingDay) {
-                    if ($req->type == 'paid_leave') {
-                        $isHalfDay = ($req->start_session == 'afternoon' && substr($req->start_date,0,10) == $dateStr) || 
-                                     ($req->end_session == 'morning' && substr($req->end_date,0,10) == $dateStr);
-                        if ($dayOfWeek == 6) {
-                            $paidCong = ($req->start_session == 'afternoon' && substr($req->start_date, 0, 10) == $dateStr) ? 0 : 0.5;
-                        } else {
-                            $paidCong = $isHalfDay ? 0.5 : 1;
-                        }
-                        $maxCong = ($dayOfWeek == 6 ? 0.5 : 1);
-                        $cong = min($maxCong, $cong + $paidCong);
+                if ($dayRequests->isNotEmpty() && !$isNonWorkingDay) {
+                    $paidLeaveRequests = $dayRequests->where('type', 'paid_leave');
+                    $unpaidLeaveReq = $dayRequests->firstWhere('type', 'unpaid_leave');
+                    $businessTripReq = $dayRequests->firstWhere('type', 'business_trip');
 
-                        $maxH = ($dayOfWeek == 6 ? 4 : 8);
-                        $hours = min($maxH, $hours + ($isHalfDay ? 4 : $maxH));
-                        $displayVal = $cong == $maxCong ? 'P' : ($cong > 0 ? $cong . ' (P)' : 'P');
-                    } elseif ($req->type == 'unpaid_leave') {
+                    if ($paidLeaveRequests->isNotEmpty()) {
+                        $maxCong = ($dayOfWeek == 6 ? 0.5 : 1);
+                        $paidCong = 0;
+                        foreach ($paidLeaveRequests as $pReq) {
+                            $pStart = substr((string) $pReq->start_date, 0, 10);
+                            $pEnd = substr((string) $pReq->end_date, 0, 10);
+                            if ($dayOfWeek == 6) {
+                                $pVal = ($pReq->start_session == 'afternoon' && $pStart == $dateStr) ? 0 : 0.5;
+                            } else {
+                                $pVal = 1.0;
+                                if ($pReq->start_session == 'afternoon' && $pStart == $dateStr) {
+                                    $pVal -= 0.5;
+                                }
+                                if ($pReq->end_session == 'morning' && $pEnd == $dateStr) {
+                                    $pVal -= 0.5;
+                                }
+                                $pVal = max(0, $pVal);
+                            }
+                            $paidCong += $pVal;
+                        }
+                        $paidCong = min($maxCong, $paidCong);
+
+                        if ($paidCong > 0) {
+                            $cong = min($maxCong, $cong + $paidCong);
+                            $maxH = ($dayOfWeek == 6 ? 4 : 8);
+                            $hours = min($maxH, $hours + ($paidCong * 8));
+                            $displayVal = $paidCong >= 1 ? 'P' : 'P/2';
+                        }
+                    } elseif ($unpaidLeaveReq) {
                         $cong = 0;
                         $hours = 0;
                         $displayVal = '0';
-                    } elseif ($req->type == 'business_trip') {
-                        $bHours = $this->calculateBusinessTripHours($req, $dateStr, $rule, $dayOfWeek);
+                    } elseif ($businessTripReq) {
+                        $bHours = $this->calculateBusinessTripHours($businessTripReq, $dateStr, $rule, $dayOfWeek);
                         $combinedHours = $hours + $bHours;
                         $cong = $calculator->calculateCongFromHours($combinedHours, $dayOfWeek == 6);
                         $maxH = ($dayOfWeek == 6 ? 4 : 8);

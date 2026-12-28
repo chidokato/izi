@@ -53,7 +53,7 @@
                         @php
                             $dayData = $emp['days'][$dateStr];
                         @endphp
-                        <td class="text-center {{ $dayData['is_sunday'] ? 'bg-primary bg-opacity-10' : '' }} {{ $dayData['value'] === 'P' ? 'bg-warning bg-opacity-25' : '' }}">
+                        <td class="text-center {{ $dayData['is_sunday'] ? 'bg-primary bg-opacity-10' : '' }} {{ in_array($dayData['value'], ['P', 'P/2'], true) ? 'bg-warning bg-opacity-25' : '' }}">
                             {{ $dayData['value'] }}
                         </td>
                     @endforeach

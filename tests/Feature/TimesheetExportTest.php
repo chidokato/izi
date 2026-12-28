@@ -363,4 +363,113 @@ class TimesheetExportTest extends TestCase
         $this->assertSame(0, $reportData[0]['late_early_minutes']);
         $this->assertSame(0, $reportData[0]['days']['2026-11-16']['penalty_minutes']);
     }
+
+    public function test_paid_leave_displays_p_for_full_day_and_p_over_2_for_half_day(): void
+    {
+        $schedId = DB::table('work_schedules')->insertGetId([
+            'name' => 'Lịch chuẩn Phép',
+            'code' => 'STD-LEAVE',
+            'status' => 'active',
+            'grace_period' => 10,
+        ]);
+
+        for ($dow = 1; $dow <= 6; $dow++) {
+            DB::table('work_schedule_rules')->insert([
+                'work_schedule_id' => $schedId,
+                'day_of_week' => $dow,
+                'is_working_day' => 1,
+                'start_time' => '08:30:00',
+                'end_time' => $dow == 6 ? '12:00:00' : '17:30:00',
+                'break_start' => $dow == 6 ? null : '12:00:00',
+                'break_end' => $dow == 6 ? null : '13:00:00',
+            ]);
+        }
+
+        DB::table('employee_schedules')->insert([
+            'employee_id' => $this->employee,
+            'work_schedule_id' => $schedId,
+            'effective_from' => '2026-01-01',
+        ]);
+
+        $batch = DB::table('attendance_imports')->insertGetId(['filename' => 'leave.xlsx', 'uploaded_by' => $this->admin->id]);
+        // Thu 2026-11-19: worked morning (0.5 công) + afternoon paid leave (0.5 phép) -> total 1.0 công, display P/2
+        DB::table('attendance_entries')->insert([
+            'employee_id' => $this->employee,
+            'employee_name' => 'Trần Thị Bình',
+            'department_name' => 'Văn phòng',
+            'work_date' => '2026-11-19',
+            'checkin' => '08:30:00',
+            'checkout' => '12:00:00',
+            'attendance_import_id' => $batch,
+        ]);
+
+        // 1) Mon 2026-11-16: full day paid leave -> P (1.0 công)
+        DB::table('attendance_requests')->insert([
+            'code' => 'REQ-LEAVE-1',
+            'employee_id' => $this->employee,
+            'type' => 'paid_leave',
+            'start_date' => '2026-11-16',
+            'end_date' => '2026-11-16',
+            'start_session' => 'morning',
+            'end_session' => 'afternoon',
+            'reason' => 'Nghỉ cả ngày',
+            'status' => 'approved',
+        ]);
+
+        // 2) Tue 2026-11-17: morning half-day paid leave, no attendance -> P/2 (0.5 công)
+        DB::table('attendance_requests')->insert([
+            'code' => 'REQ-LEAVE-2',
+            'employee_id' => $this->employee,
+            'type' => 'paid_leave',
+            'start_date' => '2026-11-17',
+            'end_date' => '2026-11-17',
+            'start_session' => 'morning',
+            'end_session' => 'morning',
+            'reason' => 'Nghỉ sáng',
+            'status' => 'approved',
+        ]);
+
+        // 3) Thu 2026-11-19 afternoon to Fri 2026-11-20 morning (1.0 day across 2 half days) -> both P/2
+        DB::table('attendance_requests')->insert([
+            'code' => 'REQ-LEAVE-3',
+            'employee_id' => $this->employee,
+            'type' => 'paid_leave',
+            'start_date' => '2026-11-19',
+            'end_date' => '2026-11-20',
+            'start_session' => 'afternoon',
+            'end_session' => 'morning',
+            'reason' => 'Nghỉ chiều T5 + sáng T6',
+            'status' => 'approved',
+        ]);
+
+        // 4) Sat 2026-11-21: Saturday leave (0.5 day) -> P/2 (0.5 công)
+        DB::table('attendance_requests')->insert([
+            'code' => 'REQ-LEAVE-4',
+            'employee_id' => $this->employee,
+            'type' => 'paid_leave',
+            'start_date' => '2026-11-21',
+            'end_date' => '2026-11-21',
+            'start_session' => 'morning',
+            'end_session' => 'afternoon',
+            'reason' => 'Nghỉ T7',
+            'status' => 'approved',
+        ]);
+
+        $response = $this->actingAs($this->admin)->get('/admin/timesheet-export?from=2026-11-16&to=2026-11-21');
+        $response->assertOk();
+
+        $reportData = $response->viewData('reportData');
+        $this->assertCount(1, $reportData);
+        $days = $reportData[0]['days'];
+
+        $this->assertSame('P', $days['2026-11-16']['value']);
+        $this->assertSame('P/2', $days['2026-11-17']['value']);
+        $this->assertSame('0', $days['2026-11-18']['value']);
+        $this->assertSame('P/2', $days['2026-11-19']['value']);
+        $this->assertSame('P/2', $days['2026-11-20']['value']);
+        $this->assertSame('P/2', $days['2026-11-21']['value']);
+
+        // Total công: 1.0 (Mon) + 0.5 (Tue) + 0 (Wed) + 1.0 (Thu: 0.5 work + 0.5 leave) + 0.5 (Fri) + 0.5 (Sat) = 3.5
+        $this->assertEquals(3.5, $reportData[0]['total_cong']);
+    }
 }
