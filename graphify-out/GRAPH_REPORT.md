@@ -1,7 +1,7 @@
 # Graph Report - izi  (2026-12-28)
 
 ## Corpus Check
-- 439 files · ~232,550 words
+- 439 files · ~232,540 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 516 file(s) not represented in the graph (top: .tmp 469, (none) 14, .eot 10)
 - WARNING: 516 of 1516 files seen (34%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
@@ -12,7 +12,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `ff4b8ebe`
+- Built from commit: `1c895149`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -346,16 +346,16 @@
 10. `vt` - 51 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `a()` --indirect_call--> `s()`  [INFERRED]
-  public/admin-assets/libs/swiper/swiper-bundle.min.js → public/admin-assets/libs/jsvectormap/jsvectormap.min.js
-- `c()` --indirect_call--> `s()`  [INFERRED]
-  public/admin-assets/libs/swiper/swiper-bundle.min.js → public/admin-assets/libs/jsvectormap/jsvectormap.min.js
-- `d()` --indirect_call--> `s()`  [INFERRED]
-  public/admin-assets/libs/swiper/swiper-bundle.min.js → public/admin-assets/libs/jsvectormap/jsvectormap.min.js
-- `t()` --indirect_call--> `s()`  [INFERRED]
-  public/admin-assets/libs/swiper/swiper-bundle.min.js → public/admin-assets/libs/jsvectormap/jsvectormap.min.js
-- `u()` --indirect_call--> `s()`  [INFERRED]
-  public/admin-assets/libs/swiper/swiper-bundle.min.js → public/admin-assets/libs/jsvectormap/jsvectormap.min.js
+- `WorkScheduleTest` --references--> `User`  [EXTRACTED]
+  tests/Feature/WorkScheduleTest.php → app/Models/User.php
+- `eo()` --indirect_call--> `Io()`  [INFERRED]
+  public/admin-assets/libs/echarts/echarts.min.js → public/admin-assets/libs/fullcalendar/index.global.min.js
+- `En()` --indirect_call--> `Nn()`  [INFERRED]
+  public/admin-assets/libs/gridjs/gridjs.umd.js → public/admin-assets/libs/chart.js/chart.umd.js
+- `Ss()` --indirect_call--> `ws()`  [INFERRED]
+  public/admin-assets/libs/echarts/echarts.min.js → public/admin-assets/libs/chart.js/chart.umd.js
+- `er()` --indirect_call--> `Xi()`  [INFERRED]
+  public/admin-assets/libs/echarts/echarts.min.js → public/admin-assets/libs/chart.js/chart.umd.js
 
 ## Import Cycles
 - None detected.
@@ -1003,7 +1003,7 @@ Cohesion: 0.50
 Nodes (3): backend.timesheet_export._penalty_table, backend.timesheet_export._table, backend.layouts.app
 
 ## Knowledge Gaps
-- **71 isolated node(s):** `backend.layouts.app`, `backend.timesheet_export._penalty_table`, `backend.timesheet_export._table`, `backend.layouts.app`, `backend.layouts.app` (+66 more)
+- **71 isolated node(s):** `RFC-2822`, `backend.evaluation_export._table`, `backend.layouts.app`, `backend.settings.partials.image-field`, `backend.layouts.app` (+66 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1926 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **295 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
@@ -1011,15 +1011,15 @@ Nodes (3): backend.timesheet_export._penalty_table, backend.timesheet_export._ta
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `tn()` connect `we` to `index.global.min.js`, `Hn`?**
-  _High betweenness centrality (0.023) - this node is a cross-community bridge._
+  _High betweenness centrality (0.041) - this node is a cross-community bridge._
 - **Are the 2 inferred relationships involving `E()` (e.g. with `h()` and `l()`) actually correct?**
   _`E()` has 2 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `backend.layouts.app`, `backend.timesheet_export._penalty_table`, `backend.timesheet_export._table` to the rest of the system?**
+- **What connects `RFC-2822`, `backend.evaluation_export._table`, `backend.layouts.app` to the rest of the system?**
   _71 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `chart.umd.js` be split into smaller, more focused modules?**
   _Cohesion score 0.02168830121744739 - nodes in this community are weakly interconnected._
 - **Why does `Jt()` connect `we` to `attr`, `apexcharts.min.js`?**
-  _High betweenness centrality (0.023) - this node is a cross-community bridge._
+  _High betweenness centrality (0.041) - this node is a cross-community bridge._
 - **Are the 5 inferred relationships involving `p()` (e.g. with `N()` and `i()`) actually correct?**
   _`p()` has 5 INFERRED edges - model-reasoned connections that need verification._
 - **Should `lord-icon-2.1.0.js` be split into smaller, more focused modules?**

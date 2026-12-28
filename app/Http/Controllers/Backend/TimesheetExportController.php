@@ -353,7 +353,7 @@ class TimesheetExportController extends Controller
                     }
                 }
                 
-                $displayVal = '';
+                $specialDisplay = null;
                 $hours = 0;
                 $cong = 0;
                 $metrics = null;
@@ -362,12 +362,8 @@ class TimesheetExportController extends Controller
                     $metrics = $calculator->calculate($entry, $rule);
                     $hours = $metrics['regular_hours'] ?? 0;
                     $cong = $isNonWorkingDay ? 0 : ($metrics['cong'] ?? 0);
-                    $displayVal = $isNonWorkingDay ? '' : $cong;
-                } elseif ($rule && $rule->is_working_day) {
-                    $displayVal = '0';
-                    $hours = 0;
-                    $cong = 0;
                 }
+                $workCong = $cong;
                 
                 $empJoinDate = !empty($emp->join_date) ? substr((string) $emp->join_date, 0, 10) : null;
                 $holiday = $holidays->get($dateStr);
@@ -419,19 +415,19 @@ class TimesheetExportController extends Controller
                             $cong = min($maxCong, $cong + $paidCong);
                             $maxH = ($dayOfWeek == 6 ? 4 : 8);
                             $hours = min($maxH, $hours + ($paidCong * 8));
-                            $displayVal = $paidCong >= 1 ? 'P' : 'P/2';
+                            $specialDisplay = $paidCong >= 1 ? 'P' : 'P/2';
                         }
                     } elseif ($unpaidLeaveReq) {
                         $cong = 0;
                         $hours = 0;
-                        $displayVal = '0';
+                        $workCong = 0;
                     } elseif ($businessTripReq) {
                         $bHours = $this->calculateBusinessTripHours($businessTripReq, $dateStr, $rule, $dayOfWeek);
                         $combinedHours = $hours + $bHours;
                         $cong = $calculator->calculateCongFromHours($combinedHours, $dayOfWeek == 6);
+                        $workCong = $cong;
                         $maxH = ($dayOfWeek == 6 ? 4 : 8);
                         $hours = min($maxH, $combinedHours);
-                        $displayVal = $cong;
                     }
                 }
                 
@@ -440,27 +436,28 @@ class TimesheetExportController extends Controller
                     $cong = max($cong, $holidayCong);
                     $holidayHours = $holidayCong * 8;
                     $hours = max($hours, $holidayHours);
-                    if ($displayVal === '' || $displayVal === '0' || $displayVal === 0) {
-                        $displayVal = 'NL';
+                    if ($specialDisplay === null && $workCong <= 0) {
+                        $specialDisplay = 'NL';
                     }
                 }
                 
                 if ($isExempt && !$isNonWorkingDay && !$req && !$isHoliday && $dateStr <= $today) {
                     $cong = $dayOfWeek == 6 ? 0.5 : 1.0;
                     $hours = $dayOfWeek == 6 ? 4 : 8;
-                    $displayVal = $cong;
-                }
-
-                if (is_numeric($displayVal)) {
-                    $displayVal = $displayVal == floor($displayVal) ? number_format($displayVal, 0) : rtrim(rtrim(number_format($displayVal, 2, '.', ''), '0'), '.');
                 }
                 
                 if ($isNonWorkingDay) {
                     $hours = 0;
                     $cong = 0;
-                    if ($displayVal === '0' || $displayVal === '') {
-                        $displayVal = ''; 
-                    }
+                    $displayVal = '';
+                } elseif ($specialDisplay !== null) {
+                    $displayVal = $specialDisplay;
+                } elseif ($cong >= 1) {
+                    $displayVal = '8';
+                } elseif ($cong >= 0.5) {
+                    $displayVal = '4';
+                } else {
+                    $displayVal = 'V';
                 }
                 
                 $empData['days'][$dateStr] = [
