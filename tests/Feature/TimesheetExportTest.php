@@ -222,7 +222,7 @@ class TimesheetExportTest extends TestCase
         $this->assertCount(1, $reportData);
         $this->assertSame('4', $reportData[0]['days']['2026-10-19']['value']);
         $this->assertSame('8', $reportData[0]['days']['2026-10-20']['value']);
-        $this->assertSame('V', $reportData[0]['days']['2026-10-21']['value']);
+        $this->assertSame('0', $reportData[0]['days']['2026-10-21']['value']);
         $this->assertSame('4', $reportData[0]['days']['2026-10-24']['value']);
         $this->assertEquals(2.0, $reportData[0]['total_cong']);
     }
@@ -464,7 +464,7 @@ class TimesheetExportTest extends TestCase
 
         $this->assertSame('P', $days['2026-11-16']['value']);
         $this->assertSame('P/2', $days['2026-11-17']['value']);
-        $this->assertSame('V', $days['2026-11-18']['value']);
+        $this->assertSame('0', $days['2026-11-18']['value']);
         $this->assertSame('P/2', $days['2026-11-19']['value']);
         $this->assertSame('P/2', $days['2026-11-20']['value']);
         $this->assertSame('P/2', $days['2026-11-21']['value']);

@@ -457,7 +457,7 @@ class TimesheetExportController extends Controller
                 } elseif ($cong >= 0.5) {
                     $displayVal = '4';
                 } else {
-                    $displayVal = 'V';
+                    $displayVal = '0';
                 }
                 
                 $empData['days'][$dateStr] = [
