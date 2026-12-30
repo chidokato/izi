@@ -100,4 +100,39 @@ class AttendanceHourCalculatorTest extends TestCase
         $this->assertEquals(1.5, $s4['regular_hours']);
         $this->assertEquals(0, $s4['cong']);
     }
+
+    public function test_half_cong_with_more_than_four_hours_waives_all_late_and_early_penalties(): void
+    {
+        // Vào 10:17 - Ra 16:55 => 5.63h (> 4h, < 6h) => 0.5 công, bỏ toàn bộ đi trễ / về sớm
+        $r1 = $this->calculate('10:17:00', '16:55:00');
+        $this->assertEquals(5.63, $r1['regular_hours']);
+        $this->assertEquals(0.5, $r1['cong']);
+        $this->assertSame(0, $r1['late_arrival']);
+        $this->assertSame(0, $r1['early_departure']);
+
+        // Vào 10:31 - Ra 17:32 => 5.98h (> 4h, < 6h) => 0.5 công, bỏ toàn bộ đi trễ / về sớm
+        $r2 = $this->calculate('10:31:00', '17:32:00');
+        $this->assertEquals(5.98, $r2['regular_hours']);
+        $this->assertEquals(0.5, $r2['cong']);
+        $this->assertSame(0, $r2['late_arrival']);
+        $this->assertSame(0, $r2['early_departure']);
+
+        // Đúng 4.0h (không lớn hơn 4h): Vào 08:30 - Ra 12:30 => vẫn giữ early_departure
+        $r3 = $this->calculate('08:30:00', '12:30:00');
+        $this->assertEquals(4.0, $r3['regular_hours']);
+        $this->assertEquals(0.5, $r3['cong']);
+        $this->assertGreaterThan(0, $r3['early_departure']);
+
+        // Dưới 4.0h (3.5h): Vào 14:00 - Ra 17:30 => vẫn giữ late_arrival (30p)
+        $r4 = $this->calculate('14:00:00', '17:30:00');
+        $this->assertEquals(3.5, $r4['regular_hours']);
+        $this->assertEquals(0.5, $r4['cong']);
+        $this->assertSame(30, $r4['late_arrival']);
+
+        // Đủ 1.0 công (>= 6h): Vào 09:54 - Ra 17:43 => 6.6h => vẫn tính đi trễ bình thường
+        $r5 = $this->calculate('09:54:00', '17:43:00');
+        $this->assertEquals(6.6, $r5['regular_hours']);
+        $this->assertEquals(1.0, $r5['cong']);
+        $this->assertSame(84, $r5['late_arrival']);
+    }
 }

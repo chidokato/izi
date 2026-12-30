@@ -63,6 +63,35 @@ class User extends Authenticatable
         return in_array($this->permission, [1, 2]);
     }
 
+    public function isSuperAdmin(): bool
+    {
+        return (int) $this->permission === 1;
+    }
+
+    public function isHR(): bool
+    {
+        if (!$this->employee_id) {
+            return false;
+        }
+
+        if ($this->relationLoaded('employee')) {
+            $level = optional($this->employee)->level;
+        } elseif (\Illuminate\Support\Facades\Schema::hasColumn('employees', 'level')) {
+            $level = \Illuminate\Support\Facades\DB::table('employees')
+                ->where('id', $this->employee_id)
+                ->value('level');
+        } else {
+            $level = null;
+        }
+
+        return strtoupper(trim((string) $level)) === 'HR';
+    }
+
+    public function canEditAttendancePunch(): bool
+    {
+        return $this->isSuperAdmin() || $this->isHR();
+    }
+
     public function isExternalUser(): bool
     {
         return $this->permission == 3;

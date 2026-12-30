@@ -90,6 +90,12 @@ class AttendanceHourCalculator
         // - Ngày thường: >= 6 tiếng tính 1 công, < 2 tiếng tính 0 công, từ 2h đến < 6h tính 0.5 công
         $result['cong'] = $this->calculateCongFromHours($regularHours, $isSaturday);
 
+        // Trường hợp tính nửa công (0.5) mà tổng số giờ làm việc > 4 tiếng thì bỏ toàn bộ đi trễ / về sớm
+        if (! $isSaturday && $result['cong'] == 0.5 && $regularHours > 4) {
+            $result['late_arrival'] = 0;
+            $result['early_departure'] = 0;
+        }
+
         return $result;
     }
 

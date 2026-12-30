@@ -775,13 +775,25 @@ class AttendanceRequestController extends Controller
             
         $remainingBalance = max(0, $leaveBalance - $pendingLeaveDays);
 
+        $punchDateStr = $request->filled('selected_date')
+            ? \Carbon\Carbon::parse($request->selected_date)->toDateString()
+            : $date->toDateString();
+        $punchEntry = \Illuminate\Support\Facades\DB::table('attendance_entries')
+            ->where('employee_id', $employeeId)
+            ->where('work_date', $punchDateStr)
+            ->first();
+        $punchCheckin = ($punchEntry && $punchEntry->checkin !== null) ? substr((string) $punchEntry->checkin, 0, 5) : '';
+        $punchCheckout = ($punchEntry && $punchEntry->checkout !== null) ? substr((string) $punchEntry->checkout, 0, 5) : '';
+
         return response()->json([
             'used' => $count,
             'remaining' => $remaining,
             'total' => 3,
             'month' => $cycle['month'],
             'cycle_label' => $cycle['label'],
-            'leave_balance' => $remainingBalance
+            'leave_balance' => $remainingBalance,
+            'checkin' => $punchCheckin,
+            'checkout' => $punchCheckout,
         ]);
     }
 

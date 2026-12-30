@@ -26,6 +26,7 @@ class EnsureAdmin
             $allowedRoutes = [
                 'backend.calendar.index',
                 'backend.calendar.swap',
+                'backend.calendar.update-punch',
                 'backend.attendance-requests.index',
                 'backend.attendance-requests.create',
                 'backend.attendance-requests.store',

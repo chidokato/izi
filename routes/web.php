@@ -198,6 +198,8 @@ Route::get('admin/attendance-calendar', [\App\Http\Controllers\AttendanceCalenda
     ->middleware(['auth', \App\Http\Middleware\EnsureAdmin::class])->name('backend.calendar.index');
 Route::post('admin/attendance-calendar/swap', [\App\Http\Controllers\AttendanceCalendarController::class, 'swapPunch'])
     ->middleware(['auth', \App\Http\Middleware\EnsureAdmin::class])->name('backend.calendar.swap');
+Route::post('admin/attendance-calendar/update-punch', [\App\Http\Controllers\AttendanceCalendarController::class, 'updatePunch'])
+    ->middleware(['auth', \App\Http\Middleware\EnsureAdmin::class])->name('backend.calendar.update-punch');
 
 Route::get('admin/monthly-settings', [\App\Http\Controllers\MonthlyWorkSettingController::class, 'index'])->middleware(['auth', \App\Http\Middleware\EnsureAdmin::class])->name('backend.monthly-settings.index');
 Route::post('admin/monthly-settings', [\App\Http\Controllers\MonthlyWorkSettingController::class, 'store'])->middleware(['auth', \App\Http\Middleware\EnsureAdmin::class])->name('backend.monthly-settings.store');

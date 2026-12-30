@@ -23,6 +23,7 @@ class AttendanceCalendarTest extends TestCase
         }
         (require database_path('migrations/2026_09_17_000001_create_attendance_entries_table.php'))->up();
         (require database_path('migrations/2026_09_23_104800_add_is_active_to_users_table.php'))->up();
+        (require database_path('migrations/2026_10_01_075826_add_level_to_employees_table.php'))->up();
         (require database_path('migrations/2026_10_02_171115_add_grace_period_to_work_schedules_table.php'))->up();
         (require database_path('migrations/2026_10_07_141117_add_deleted_at_to_employees_table.php'))->up();
         \Illuminate\Support\Facades\Schema::table('employees', function($table) {
@@ -264,6 +265,7 @@ class AttendanceCalendarTest extends TestCase
             ['2026-11-19', '08:25:00', '17:15:00'],
             ['2026-11-20', '08:55:00', '17:20:00'],
             ['2026-11-23', '09:00:00', null],
+            ['2026-11-24', '10:17:00', '16:55:00'], // 5.63h -> 0.5 công (> 4h) -> waived late & early!
         ];
         foreach ($rows as [$date, $in, $out]) {
             DB::table('attendance_entries')->insert([
@@ -411,5 +413,139 @@ class AttendanceCalendarTest extends TestCase
         $this->assertEquals(0, $days['2026-11-21']['cong']);
         $this->assertNotNull($days['2026-11-21']['request']);
         $this->assertSame('pending', $days['2026-11-21']['request']->status);
+    }
+
+    public function test_only_superadmin_and_hr_can_directly_edit_checkin_checkout_to_change_cong(): void
+    {
+        $schedId = DB::table('work_schedules')->insertGetId([
+            'name' => 'Lịch chuẩn sửa giờ',
+            'code' => 'STD-EDIT',
+            'status' => 'active',
+            'grace_period' => 10,
+        ]);
+
+        for ($dow = 1; $dow <= 6; $dow++) {
+            DB::table('work_schedule_rules')->insert([
+                'work_schedule_id' => $schedId,
+                'day_of_week' => $dow,
+                'is_working_day' => 1,
+                'start_time' => '08:30:00',
+                'end_time' => $dow == 6 ? '12:30:00' : '17:30:00',
+                'break_start' => $dow == 6 ? null : '12:30:00',
+                'break_end' => $dow == 6 ? null : '13:30:00',
+            ]);
+        }
+
+        DB::table('employee_schedules')->insert([
+            'employee_id' => $this->employee,
+            'work_schedule_id' => $schedId,
+            'effective_from' => '2026-01-01',
+        ]);
+
+        $batch = DB::table('attendance_imports')->insertGetId([
+            'filename' => 'edit_punch.xlsx',
+            'uploaded_by' => $this->admin->id,
+        ]);
+        DB::table('attendance_entries')->insert([
+            'employee_id' => $this->employee,
+            'employee_name' => 'Nguyễn Văn An',
+            'department_name' => 'Văn phòng',
+            'work_date' => '2026-11-19',
+            'checkin' => '08:30:00',
+            'checkout' => null,
+            'attendance_import_id' => $batch,
+        ]);
+
+        // Initially 2026-11-19 has missing checkout -> 0 công
+        $initial = $this->actingAs($this->admin)->get('/admin/attendance-calendar?employee_id='.$this->employee.'&month=2026-12');
+        $initial->assertOk()
+            ->assertSee('id="btn-save-direct-punch"', false)
+            ->assertSee('id="quick-punch-checkin"', false)
+            ->assertSee('id="quick-punch-checkout"', false);
+        $this->assertEquals(0.0, $initial->viewData('totalCongTinhLuong'));
+
+        // Regular employee (permission = 3, non-HR) sees read-only display and gets 403 on update
+        $regularUser = User::create([
+            'name' => 'Nhân viên thường',
+            'email' => 'emp@example.test',
+            'password' => bcrypt('secret'),
+            'permission' => 3,
+            'employee_id' => $this->employee,
+            'is_active' => true,
+        ]);
+        $empView = $this->actingAs($regularUser)->get('/admin/attendance-calendar');
+        $empView->assertOk()
+            ->assertDontSee('id="btn-save-direct-punch"', false)
+            ->assertSee('id="quick-punch-checkin-display"', false)
+            ->assertSee('id="quick-punch-checkout-display"', false);
+
+        $this->actingAs($regularUser)->postJson('/admin/attendance-calendar/update-punch', [
+            'employee_id' => $this->employee,
+            'work_date' => '2026-11-19',
+            'checkin' => '08:30',
+            'checkout' => '17:30',
+        ])->assertForbidden();
+
+        // Regular Admin (permission = 2, non-HR) also cannot edit punch directly
+        $normalAdmin = User::create([
+            'name' => 'Admin thường',
+            'email' => 'admin2@example.test',
+            'password' => bcrypt('secret'),
+            'permission' => 2,
+            'is_active' => true,
+        ]);
+        $admin2View = $this->actingAs($normalAdmin)->get('/admin/attendance-calendar?employee_id='.$this->employee.'&month=2026-12');
+        $admin2View->assertOk()
+            ->assertDontSee('id="btn-save-direct-punch"', false)
+            ->assertSee('id="quick-punch-checkin-display"', false);
+
+        $this->actingAs($normalAdmin)->postJson('/admin/attendance-calendar/update-punch', [
+            'employee_id' => $this->employee,
+            'work_date' => '2026-11-19',
+            'checkin' => '08:30',
+            'checkout' => '17:30',
+        ])->assertForbidden();
+
+        // SuperAdmin (permission = 1) updates 2026-11-19 checkout to 17:30 -> becomes 1 công
+        $this->actingAs($this->admin)->postJson('/admin/attendance-calendar/update-punch', [
+            'employee_id' => $this->employee,
+            'work_date' => '2026-11-19',
+            'checkin' => '08:30',
+            'checkout' => '17:30',
+        ])->assertOk()->assertJson(['success' => true, 'checkin' => '08:30', 'checkout' => '17:30']);
+
+        $afterSuperAdmin = $this->actingAs($this->admin)->get('/admin/attendance-calendar?employee_id='.$this->employee.'&month=2026-12');
+        $this->assertEquals(1.0, $afterSuperAdmin->viewData('totalCongTinhLuong'));
+
+        // HR user (permission = 3, employee level = HR) can view target employee and create/edit punches on 2026-11-20 (afternoon 13:30-17:30 -> 0.5 công)
+        $hrEmpId = DB::table('employees')->insertGetId([
+            'employee_code' => '000777',
+            'name' => 'Lê Nhân Sự',
+            'level' => 'HR',
+            'status' => 'active',
+        ]);
+        $hrUser = User::create([
+            'name' => 'Lê Nhân Sự',
+            'email' => 'hr@example.test',
+            'password' => bcrypt('secret'),
+            'permission' => 3,
+            'employee_id' => $hrEmpId,
+            'is_active' => true,
+        ]);
+
+        $hrView = $this->actingAs($hrUser)->get('/admin/attendance-calendar?employee_id='.$this->employee.'&month=2026-12');
+        $hrView->assertOk()
+            ->assertSee('Nguyễn Văn An')
+            ->assertSee('id="btn-save-direct-punch"', false);
+
+        $this->actingAs($hrUser)->postJson('/admin/attendance-calendar/update-punch', [
+            'employee_id' => $this->employee,
+            'work_date' => '2026-11-20',
+            'checkin' => '13:30',
+            'checkout' => '17:30',
+        ])->assertOk()->assertJson(['success' => true, 'checkin' => '13:30', 'checkout' => '17:30']);
+
+        $afterHr = $this->actingAs($hrUser)->get('/admin/attendance-calendar?employee_id='.$this->employee.'&month=2026-12');
+        $this->assertEquals(1.5, $afterHr->viewData('totalCongTinhLuong'));
     }
 }

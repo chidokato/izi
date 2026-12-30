@@ -136,7 +136,7 @@
 @section('content')
 @if($errors->any())<div class="alert alert-danger">@foreach($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
 @if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
-@if(auth()->check() && auth()->user()->isAdmin())
+@if(!empty($canFilterEmployees))
 <div class="card"><div class="card-body py-3">
     <form id="calendar-filter-form" action="{{ route('backend.calendar.index') }}" method="get" class="d-flex flex-wrap align-items-center gap-2">
         <div style="min-width: 210px;">
@@ -365,6 +365,7 @@
                             data-status="{{ $day['status'] }}"
                             data-checkin="{{ ($day['entry'] && $day['entry']->checkin !== null) ? substr($day['entry']->checkin, 0, 5) : '' }}"
                             data-checkout="{{ ($day['entry'] && $day['entry']->checkout !== null) ? substr($day['entry']->checkout, 0, 5) : '' }}"
+                            data-adj-session="{{ (isset($day['request']) && $day['request'] && $day['request']->status === 'approved' && $day['request']->type === 'attendance_adjustment') ? $day['request']->start_session : '' }}"
                             data-day-of-week="{{ $day['date']->dayOfWeek }}"
                             title="Làm phiếu nhanh ({{ $day['date']->format('d/m') }})">
                         <i class="ri-file-add-line"></i>
@@ -393,12 +394,65 @@
     </div>
     
     <div class="offcanvas-body p-3 p-md-4">
+        @if(!empty($canEditPunch))
+            <div class="p-2 px-3 mb-3 rounded-3 border" style="background: #f8fafc; border-color: #cbd5e1 !important;" id="quick-punch-panel">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="fw-semibold fs-12 text-primary d-flex align-items-center gap-1">
+                        <i class="ri-time-line fs-14"></i> Giờ chấm công (Sửa trực tiếp)
+                    </span>
+                    <button type="button" class="btn btn-sm btn-primary py-0 px-2 fs-12 d-inline-flex align-items-center gap-1 shadow-sm" id="btn-save-direct-punch" style="height: 26px;">
+                        <span class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true" id="direct-punch-spinner" style="width: 12px; height: 12px;"></span>
+                        <i class="ri-save-line" id="direct-punch-icon"></i>
+                        <span>Lưu giờ</span>
+                    </button>
+                </div>
+                <div class="row g-2">
+                    <div class="col-6">
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text bg-white text-muted fw-medium">Giờ vào</span>
+                            <input type="text" id="quick-punch-checkin" class="form-control text-center fw-bold bg-white" placeholder="--:--" maxlength="5" inputmode="numeric" autocomplete="off">
+                            <button class="btn btn-outline-secondary bg-white px-2 btn-clear-punch" type="button" data-target="#quick-punch-checkin" title="Xóa giờ vào">
+                                <i class="ri-close-line"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text bg-white text-muted fw-medium">Giờ ra</span>
+                            <input type="text" id="quick-punch-checkout" class="form-control text-center fw-bold bg-white" placeholder="--:--" maxlength="5" inputmode="numeric" autocomplete="off">
+                            <button class="btn btn-outline-secondary bg-white px-2 btn-clear-punch" type="button" data-target="#quick-punch-checkout" title="Xóa giờ ra">
+                                <i class="ri-close-line"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div id="quick-punch-adj-hint" class="text-muted mt-1" style="font-size: 11px; display: none;"></div>
+            </div>
+        @else
+            <div class="p-2 px-3 mb-3 rounded-3 border bg-light" id="quick-punch-panel">
+                <div class="row g-2">
+                    <div class="col-6">
+                        <div class="d-flex align-items-center justify-content-between bg-white border rounded px-2 py-1">
+                            <span class="text-muted fs-12">Giờ vào</span>
+                            <strong class="fs-13 text-dark" id="quick-punch-checkin-display">—</strong>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="d-flex align-items-center justify-content-between bg-white border rounded px-2 py-1">
+                            <span class="text-muted fs-12">Giờ ra</span>
+                            <strong class="fs-13 text-dark" id="quick-punch-checkout-display">—</strong>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        @endif
+
         <form id="quick-request-form" action="{{ route('backend.attendance-requests.store') }}" method="POST">
             @csrf
             
             <div id="quick-alert-container"></div>
             
-            @if(auth()->check() && auth()->user()->isAdmin())
+            @if(!empty($canFilterEmployees))
                 <div class="mb-3">
                     <label class="form-label fw-semibold">Nhân viên <span class="text-danger">*</span></label>
                     <select name="employee_id" id="quick-employee-id" class="form-select" required>
@@ -730,6 +784,7 @@
                                             </td>
                                             <td class="text-muted">
                                                 Tổng thời gian làm việc thực tế trong khung giờ đạt từ <strong>2 tiếng đến dưới 6 tiếng</strong> (như làm một buổi sáng hoặc chiều). Được tính <strong>0.5 công (nửa công)</strong>.
+                                                <div class="mt-1 text-primary"><i class="ri-information-line"></i> Nếu tính 0.5 công mà tổng thời gian làm việc <strong>&gt; 4 tiếng</strong>, hệ thống bỏ toàn bộ lỗi đi trễ / về sớm trong ngày đó.</div>
                                             </td>
                                         </tr>
                                         <tr>
@@ -926,6 +981,9 @@ $(document).ready(function() {
                         if (res.success) {
                             $('.checkin-val-' + id).text(res.checkin);
                             $('.checkout-val-' + id).text(res.checkout);
+                            btn.closest('.attendance-day').find('.btn-quick-request')
+                                .attr('data-checkin', res.checkin === '—' ? '' : res.checkin)
+                                .attr('data-checkout', res.checkout === '—' ? '' : res.checkout);
                             btn.prop('disabled', false).html(originalIcon);
                             Swal.fire({
                                 title: 'Thành công!', 
@@ -950,6 +1008,160 @@ $(document).ready(function() {
     // LOGIC CHO NÚT LÀM PHIẾU NHANH & DIV TRƯỢT TỪ PHẢI SANG
     // ----------------------------------------------------
     let currentLeaveBalance = {{ floatval($employee->annual_leave_balance ?? 0) }};
+    let currentQuickPunchDate = '';
+    const defaultCalendarEmployeeId = '{{ $employee->id ?? '' }}';
+
+    function setQuickPunchValues(checkinVal, checkoutVal, adjSession) {
+        const cleanIn = checkinVal ? String(checkinVal).substring(0, 5) : '';
+        const cleanOut = checkoutVal ? String(checkoutVal).substring(0, 5) : '';
+        $('#quick-punch-checkin').val(cleanIn);
+        $('#quick-punch-checkout').val(cleanOut);
+        $('#quick-punch-checkin-display').text(cleanIn || '—');
+        $('#quick-punch-checkout-display').text(cleanOut || '—');
+
+        const hintEl = $('#quick-punch-adj-hint');
+        if (hintEl.length) {
+            if (adjSession) {
+                const sessionText = adjSession === 'morning' ? 'Giờ vào' : (adjSession === 'afternoon' ? 'Giờ ra' : 'Vào/Ra');
+                hintEl.html(`<i class="ri-information-line align-middle"></i> Ngày này có phiếu B.sung công đã duyệt (XN: ${sessionText}).`).show();
+            } else {
+                hintEl.empty().hide();
+            }
+        }
+    }
+
+    function normalizePunchTimeInput(raw) {
+        let val = String(raw || '').trim();
+        if (!val) return '';
+        const digitsOnly = val.replace(/\D/g, '');
+        if (/^\d{3}$/.test(digitsOnly) && !val.includes(':')) {
+            val = '0' + digitsOnly.substring(0, 1) + ':' + digitsOnly.substring(1, 3);
+        } else if (/^\d{4}$/.test(digitsOnly) && !val.includes(':')) {
+            val = digitsOnly.substring(0, 2) + ':' + digitsOnly.substring(2, 4);
+        } else if (/^\d{1,2}:\d{1,2}$/.test(val)) {
+            const parts = val.split(':');
+            val = parts[0].padStart(2, '0') + ':' + parts[1].padStart(2, '0');
+        }
+        return val;
+    }
+
+    $(document).on('input', '#quick-punch-checkin, #quick-punch-checkout', function(e) {
+        const input = this;
+        let v = input.value.replace(/[^\d:]/g, '');
+        if (e.originalEvent && e.originalEvent.inputType !== 'deleteContentBackward' && e.originalEvent.inputType !== 'deleteContentForward') {
+            const digits = v.replace(/:/g, '');
+            if (!v.includes(':') && digits.length >= 3) {
+                v = digits.substring(0, 2) + ':' + digits.substring(2, 4);
+            }
+        }
+        input.value = v.substring(0, 5);
+    });
+
+    $(document).on('blur', '#quick-punch-checkin, #quick-punch-checkout', function() {
+        this.value = normalizePunchTimeInput(this.value);
+    });
+
+    $(document).on('click', '.btn-clear-punch', function() {
+        const target = $(this).data('target');
+        $(target).val('').trigger('focus');
+    });
+
+    $(document).on('keydown', '#quick-punch-checkin, #quick-punch-checkout', function(e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            this.value = normalizePunchTimeInput(this.value);
+            $('#btn-save-direct-punch').trigger('click');
+        }
+    });
+
+    $('#btn-save-direct-punch').on('click', function() {
+        const empId = getSelectedEmployeeId();
+        if (!empId || !currentQuickPunchDate) return;
+
+        const checkin = normalizePunchTimeInput($('#quick-punch-checkin').val());
+        const checkout = normalizePunchTimeInput($('#quick-punch-checkout').val());
+        $('#quick-punch-checkin').val(checkin);
+        $('#quick-punch-checkout').val(checkout);
+
+        const timeRegex = /^([01]\d|2[0-3]):[0-5]\d$/;
+        if ((checkin && !timeRegex.test(checkin)) || (checkout && !timeRegex.test(checkout))) {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Giờ không hợp lệ',
+                text: 'Vui lòng nhập giờ theo định dạng 24h HH:mm (ví dụ: 08:30 hoặc 17:30), hoặc để trống nếu muốn xóa.',
+                confirmButtonColor: '#405189'
+            });
+            return;
+        }
+
+        const btn = $(this);
+        const spinner = $('#direct-punch-spinner');
+        const icon = $('#direct-punch-icon');
+
+        btn.prop('disabled', true);
+        spinner.removeClass('d-none');
+        icon.addClass('d-none');
+
+        fetch('{{ route("backend.calendar.update-punch") }}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                'X-Requested-With': 'XMLHttpRequest',
+                'Accept': 'application/json'
+            },
+            body: JSON.stringify({
+                employee_id: empId,
+                work_date: currentQuickPunchDate,
+                checkin: checkin || null,
+                checkout: checkout || null
+            })
+        })
+        .then(async response => {
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok || !data.success) {
+                let msg = data.message || 'Không thể cập nhật giờ vào/ra.';
+                if (data.errors) {
+                    const errs = [];
+                    Object.values(data.errors).forEach(arr => {
+                        if (Array.isArray(arr)) errs.push(...arr);
+                    });
+                    if (errs.length) msg = errs.join('<br>');
+                }
+                throw new Error(msg);
+            }
+            return data;
+        })
+        .then(data => {
+            const offcanvasEl = document.getElementById('quickRequestOffcanvas');
+            const bsOffcanvas = bootstrap.Offcanvas.getInstance(offcanvasEl);
+            if (bsOffcanvas) bsOffcanvas.hide();
+
+            Swal.fire({
+                icon: 'success',
+                title: 'Đã lưu giờ chấm công!',
+                toast: true,
+                position: 'top-end',
+                showConfirmButton: false,
+                timer: 900
+            }).then(() => {
+                window.location.reload();
+            });
+        })
+        .catch(err => {
+            Swal.fire({
+                icon: 'error',
+                title: 'Không thể lưu giờ',
+                html: err.message || 'Đã có lỗi xảy ra.',
+                confirmButtonColor: '#405189'
+            });
+        })
+        .finally(() => {
+            btn.prop('disabled', false);
+            spinner.addClass('d-none');
+            icon.removeClass('d-none');
+        });
+    });
 
     // Flatpickr instances
     const fpDateAdj = flatpickr("#quick_start_date_adj", {
@@ -1071,11 +1283,11 @@ $(document).ready(function() {
         if (selected.length) {
             $('#quick-manager-name').text(selected.data('manager') || 'Bỏ qua');
             currentLeaveBalance = parseFloat(selected.data('leave-balance')) || 0;
-            fetchQuickLimits();
+            fetchQuickLimits(true);
         }
     });
 
-    function fetchQuickLimits() {
+    function fetchQuickLimits(syncEmployeePunch = false) {
         const empId = getSelectedEmployeeId();
         if (!empId) return;
 
@@ -1086,9 +1298,13 @@ $(document).ready(function() {
         }
         if (!targetDate) targetDate = new Date().toISOString().split('T')[0];
 
-        fetch(`{{ route('backend.attendance-requests.check-limit') }}?employee_id=${empId}&date=${targetDate}`)
+        const punchDateParam = currentQuickPunchDate ? `&selected_date=${encodeURIComponent(currentQuickPunchDate)}` : '';
+        fetch(`{{ route('backend.attendance-requests.check-limit') }}?employee_id=${empId}&date=${targetDate}${punchDateParam}`)
             .then(res => res.json())
             .then(data => {
+                if (syncEmployeePunch && String(empId) !== String(defaultCalendarEmployeeId)) {
+                    setQuickPunchValues(data.checkin || '', data.checkout || '', '');
+                }
                 if (type === 'attendance_adjustment') {
                     $('#quick-limit-info').show();
                     const cycleText = data.cycle_label ? `kỳ công (${data.cycle_label})` : `tháng ${data.month}`;
@@ -1219,13 +1435,20 @@ $(document).ready(function() {
 
     // Mở drawer tạo phiếu nhanh
     function openQuickRequestDrawer(btn) {
-        const dateStr = btn.data('date');
-        const dateVn = btn.data('date-vn');
-        const weekday = btn.data('weekday');
-        const status = btn.data('status');
-        const checkin = btn.data('checkin');
-        const checkout = btn.data('checkout');
-        const dayOfWeek = parseInt(btn.data('day-of-week'));
+        const dateStr = btn.attr('data-date') || btn.data('date');
+        const dateVn = btn.attr('data-date-vn') || btn.data('date-vn');
+        const weekday = btn.attr('data-weekday') || btn.data('weekday');
+        const status = btn.attr('data-status') || btn.data('status');
+        const checkin = btn.attr('data-checkin') ?? '';
+        const checkout = btn.attr('data-checkout') ?? '';
+        const adjSession = btn.attr('data-adj-session') ?? '';
+        const dayOfWeek = parseInt(btn.attr('data-day-of-week') ?? btn.data('day-of-week'));
+
+        currentQuickPunchDate = dateStr;
+        if (defaultCalendarEmployeeId && $('#quick-employee-id').is('select')) {
+            $('#quick-employee-id').val(defaultCalendarEmployeeId);
+        }
+        setQuickPunchValues(checkin, checkout, adjSession);
 
         $('#quick-selected-date-badge').text(`${weekday}, ${dateVn}`);
         $('#quick-alert-container').empty();

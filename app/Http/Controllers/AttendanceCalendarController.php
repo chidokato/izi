@@ -22,7 +22,9 @@ class AttendanceCalendarController extends Controller
             $employeesQuery->where('department_id', $departmentId);
         }
         $employees = $employeesQuery->orderBy('name')->orderBy('employee_code')->get();
-        if (auth()->check() && !auth()->user()->isAdmin()) {
+        $canFilterEmployees = auth()->check() && (auth()->user()->isAdmin() || auth()->user()->isHR());
+        $canEditPunch = auth()->check() && auth()->user()->canEditAttendancePunch();
+        if (auth()->check() && !$canFilterEmployees) {
             $employeeId = auth()->user()->employee_id;
         } else {
             $requestedEmployee = $employees->firstWhere('id', (int) $request->input('employee_id'));
@@ -44,10 +46,12 @@ class AttendanceCalendarController extends Controller
         $entries = $employee ? DB::table('attendance_entries')->where('employee_id', $employee->id)
             ->whereBetween('work_date', [$periodStart->toDateString(), $periodEnd->toDateString()])->get()->keyBy('work_date') : collect();
 
-        $holidays = DB::table('holidays')
-            ->whereBetween('holiday_date', [$periodStart->toDateString(), $periodEnd->toDateString()])
-            ->get()
-            ->keyBy(fn ($h) => substr((string) $h->holiday_date, 0, 10));
+        $holidays = \Illuminate\Support\Facades\Schema::hasTable('holidays')
+            ? DB::table('holidays')
+                ->whereBetween('holiday_date', [$periodStart->toDateString(), $periodEnd->toDateString()])
+                ->get()
+                ->keyBy(fn ($h) => substr((string) $h->holiday_date, 0, 10))
+            : collect();
             
         $requests = $employee ? DB::table('attendance_requests')
             ->where('employee_id', $employee->id)
@@ -387,7 +391,7 @@ class AttendanceCalendarController extends Controller
         $lateEarlyCount = $lateCount + $earlyCount;
         $lateEarlyMinutes = $lateMinutes + $earlyMinutes;
 
-        $monthlyEvaluation = $employee
+        $monthlyEvaluation = ($employee && \Illuminate\Support\Facades\Schema::hasTable('evaluations'))
             ? \App\Models\Evaluation::with('grade')
                 ->where('employee_id', $employee->id)
                 ->where('month', (int) $month->month)
@@ -395,7 +399,122 @@ class AttendanceCalendarController extends Controller
                 ->first()
             : null;
 
-        return view('backend.attendance.calendar', compact('employees', 'departments', 'departmentId', 'employee', 'currentUserEmployee', 'month', 'periodStart', 'periodEnd', 'days', 'totals', 'labels', 'latest', 'totalCongThucTe', 'totalCongTinhLuong', 'totalCongChuan', 'lateCount', 'earlyCount', 'lateMinutes', 'earlyMinutes', 'lateEarlyCount', 'lateEarlyMinutes', 'monthlyEvaluation'));
+        return view('backend.attendance.calendar', compact('employees', 'departments', 'departmentId', 'employee', 'currentUserEmployee', 'month', 'periodStart', 'periodEnd', 'days', 'totals', 'labels', 'latest', 'totalCongThucTe', 'totalCongTinhLuong', 'totalCongChuan', 'lateCount', 'earlyCount', 'lateMinutes', 'earlyMinutes', 'lateEarlyCount', 'lateEarlyMinutes', 'monthlyEvaluation', 'canFilterEmployees', 'canEditPunch'));
+    }
+
+    public function updatePunch(Request $request)
+    {
+        $user = $request->user();
+        if (!$user || !$user->canEditAttendancePunch()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Chỉ Super Admin và Nhân sự (HR) mới có quyền chỉnh sửa giờ vào/ra.',
+            ], 403);
+        }
+
+        $request->merge([
+            'checkin' => $request->filled('checkin') ? trim((string) $request->input('checkin')) : null,
+            'checkout' => $request->filled('checkout') ? trim((string) $request->input('checkout')) : null,
+        ]);
+
+        $validated = $request->validate([
+            'employee_id' => ['required', 'integer', 'exists:employees,id'],
+            'work_date' => ['required', 'date_format:Y-m-d'],
+            'checkin' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/'],
+            'checkout' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/'],
+        ], [
+            'employee_id.required' => 'Vui lòng chọn nhân viên.',
+            'employee_id.exists' => 'Nhân viên không tồn tại.',
+            'work_date.required' => 'Ngày chấm công không hợp lệ.',
+            'work_date.date_format' => 'Định dạng ngày không hợp lệ (YYYY-MM-DD).',
+            'checkin.regex' => 'Giờ vào không đúng định dạng HH:mm (ví dụ: 08:30).',
+            'checkout.regex' => 'Giờ ra không đúng định dạng HH:mm (ví dụ: 17:30).',
+        ]);
+
+        $checkin = $validated['checkin'] !== null
+            ? (strlen($validated['checkin']) === 5 ? $validated['checkin'] . ':00' : $validated['checkin'])
+            : null;
+        $checkout = $validated['checkout'] !== null
+            ? (strlen($validated['checkout']) === 5 ? $validated['checkout'] . ':00' : $validated['checkout'])
+            : null;
+
+        $employee = DB::table('employees')->where('id', $validated['employee_id'])->first();
+        $existing = DB::table('attendance_entries')
+            ->where('employee_id', $employee->id)
+            ->where('work_date', $validated['work_date'])
+            ->first();
+
+        $now = now();
+        $entryId = null;
+
+        if ($existing) {
+            $entryId = $existing->id;
+            DB::table('attendance_entries')
+                ->where('id', $existing->id)
+                ->update([
+                    'checkin' => $checkin,
+                    'checkout' => $checkout,
+                    'updated_at' => $now,
+                ]);
+        } elseif ($checkin !== null || $checkout !== null) {
+            $manualFilename = '[Hệ thống] Chỉnh sửa giờ chấm trực tiếp';
+            $manualImportId = DB::table('attendance_imports')
+                ->where('filename', $manualFilename)
+                ->value('id');
+
+            if (!$manualImportId) {
+                $importInsert = [
+                    'filename' => $manualFilename,
+                    'uploaded_by' => $user->id,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+                if (\Illuminate\Support\Facades\Schema::hasColumn('attendance_imports', 'status')) {
+                    $importInsert['status'] = 'completed';
+                }
+                $manualImportId = DB::table('attendance_imports')->insertGetId($importInsert);
+            }
+
+            $insertData = [
+                'employee_id' => $employee->id,
+                'employee_name' => $employee->name,
+                'work_date' => $validated['work_date'],
+                'checkin' => $checkin,
+                'checkout' => $checkout,
+                'attendance_import_id' => $manualImportId,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+            if (\Illuminate\Support\Facades\Schema::hasColumn('attendance_entries', 'department_id')) {
+                $insertData['department_id'] = $employee->department_id ?? null;
+            }
+            $entryId = DB::table('attendance_entries')->insertGetId($insertData);
+        }
+
+        if ($entryId && \Illuminate\Support\Facades\Schema::hasTable('audit_logs')) {
+            DB::table('audit_logs')->insert([
+                'user_id' => $user->id,
+                'action' => $existing ? 'attendance_manual_punch_update' : 'attendance_manual_punch_create',
+                'model_type' => 'attendance_entries',
+                'model_id' => $entryId,
+                'old_values' => $existing ? json_encode(['checkin' => $existing->checkin, 'checkout' => $existing->checkout]) : null,
+                'new_values' => json_encode([
+                    'employee_id' => $employee->id,
+                    'work_date' => $validated['work_date'],
+                    'checkin' => $checkin,
+                    'checkout' => $checkout,
+                ]),
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Đã cập nhật giờ vào/ra thành công.',
+            'checkin' => $checkin ? substr($checkin, 0, 5) : null,
+            'checkout' => $checkout ? substr($checkout, 0, 5) : null,
+        ]);
     }
 
     public function swapPunch(Request $request)
